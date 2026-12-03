@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contómetro — Vista Proyector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #0b1120;
+      color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      transition: background 0.35s ease;
+    }
+    body.state-warning { background: #1c1304; }
+    body.state-finished { background: #26090c; }
+
+    #clock-stage {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    #clock-display {
+      font-size: clamp(72px, 23vw, 280px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: #ffffff;
+      text-align: center;
+      text-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+      transition: color 0.25s ease;
+    }
+    #clock-display.warning { color: #f59e0b; }
+    #clock-display.finished {
+      color: #ef4444;
+      animation: pulse-alert 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse-alert {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.02); }
+    }
+
+    #control-bar {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      max-width: calc(100vw - 24px);
+      transition: opacity 0.25s ease;
+      z-index: 20;
+    }
+    body.hide-bar #control-bar { opacity: 0.12; }
+    body.hide-bar #control-bar:hover,
+    body.hide-bar #control-bar:focus-within { opacity: 1; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      flex-shrink: 0;
+    }
+    .status-pill.connected { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .status-pill.connected .status-dot { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+    .status-pill.waiting { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .status-pill.waiting .status-dot { background: #f59e0b; }
+    .status-pill.error { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .status-pill.error .status-dot { background: #ef4444; }
+
+    .room-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    #room-input {
+      width: 112px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      text-align: center;
+      outline: none;
+      font-family: inherit;
+    }
+    #room-input:focus { border-color: #38bdf8; background: rgba(255, 255, 255, 0.12); }
+
+    .bar-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      transition: background 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+    .bar-btn:hover { background: rgba(255, 255, 255, 0.2); }
+    .bar-btn:active { transform: scale(0.97); }
+    .bar-btn.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .bar-btn.primary:hover { background: #1d4ed8; }
+    .bar-btn.pip-btn { background: #0ea5e9; border-color: #38bdf8; color: #fff; }
+    .bar-btn.pip-btn:hover { background: #0284c7; }
+    .bar-btn.pip-btn.active { background: #10b981; border-color: #34d399; }
+
+    #pip-helper-canvas, #pip-helper-video {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      top: -9999px;
+      left: -9999px;
+    }
+  </style>
+</head>
+<body>
+  <main id="clock-stage">
+    <div id="clock-display">05:00</div>
+  </main>
+
+  <div id="control-bar">
+    <div id="status-pill" class="status-pill">
+      <span class="status-dot"></span>
+      <span id="status-text">Desconectado</span>
+    </div>
+    <div class="room-group">
+      <input id="room-input" type="text" maxlength="12" placeholder="SALA" autocomplete="off" title="Código de sala (4-12 caracteres)">
+      <button type="button" class="bar-btn primary" onclick="connectFromInput()">Conectar</button>
+    </div>
+    <button type="button" id="btn-pip" class="bar-btn pip-btn" onclick="toggleFloatOverAll()" title="Mantener el tiempo flotando encima de PowerPoint u otras apps">
+      <i class="fa-solid fa-up-right-from-square"></i>
+      <span>Flotar sobre todo</span>
+    </button>
+    <button type="button" id="btn-fullscreen" class="bar-btn" onclick="toggleFullscreen()" title="Pantalla completa">
+      <i class="fa-solid fa-expand"></i>
+    </button>
+  </div>
+
+  <canvas id="pip-helper-canvas" width="480" height="200"></canvas>
+  <video id="pip-helper-video" muted playsinline autoplay></video>
+
+  <script>
+    const VIEWER_STORAGE_KEY = 'egeorge_timer_viewer_code';
+    const NTFY_PREFIX = 'egeorge_notas_timer_';
+
+    const timerState = {
+      mode: 'countdown',
+      seconds: 300,
+      presetSeconds: 300,
+      running: false,
+      sentAt: Date.now()
+    };
+
+    let currentRoom = '';
+    let eventSource = null;
+    let docPipWindow = null;
+    let docPipClockEl = null;
+    let videoPipActive = false;
+
+    function formatClock(totalSec) {
+      const safe = Math.max(0, Math.floor(totalSec));
+      const hrs = Math.floor(safe / 3600);
+      const mins = Math.floor((safe % 3600) / 60);
+      const secs = safe % 60;
+      const pad = n => String(n).padStart(2, '0');
+      return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+    }
+
+    function getLiveSeconds() {
+      if (!timerState.running) return Math.max(0, Math.floor(timerState.seconds));
+      const elapsed = Math.max(0, Math.floor((Date.now() - timerState.sentAt) / 1000));
+      if (timerState.mode === 'countdown') {
+        return Math.max(0, Math.floor(timerState.seconds) - elapsed);
+      }
+      return Math.floor(timerState.seconds) + elapsed;
+    }
+
+    function getVisualPhase(sec) {
+      if (timerState.mode === 'countdown' && sec === 0) return 'finished';
+      if (timerState.mode === 'countdown' && sec > 0 && sec <= 60) return 'warning';
+      return 'normal';
+    }
+
+    function drawCanvasPiP(formatted, phase) {
+      const canvas = document.getElementById('pip-helper-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const bg = phase === 'finished' ? '#26090c' : (phase === 'warning' ? '#1c1304' : '#0b1120');
+      const fg = phase === 'finished' ? '#ef4444' : (phase === 'warning' ? '#f59e0b' : '#ffffff');
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = fg;
+      const fontSize = formatted.length > 5 ? 92 : 124;
+      ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(formatted, canvas.width / 2, canvas.height / 2 + 4);
+    }
+
+    function renderClockTick() {
+      const liveSec = getLiveSeconds();
+      const formatted = formatClock(liveSec);
+      const phase = getVisualPhase(liveSec);
+
+      const el = document.getElementById('clock-display');
+      if (el) {
+        if (el.textContent !== formatted) el.textContent = formatted;
+        el.classList.toggle('warning', phase === 'warning');
+        el.classList.toggle('finished', phase === 'finished');
+      }
+      document.title = formatted + ' — Contómetro';
+      document.body.classList.toggle('state-warning', phase === 'warning');
+      document.body.classList.toggle('state-finished', phase === 'finished');
+
+      if (docPipClockEl && docPipWindow && !docPipWindow.closed) {
+        docPipClockEl.textContent = formatted;
+        docPipClockEl.className = 'pip-clock ' + phase;
+        docPipWindow.document.body.className = phase;
+      }
+
+      if (videoPipActive) {
+        drawCanvasPiP(formatted, phase);
+      }
+    }
+
+    function setStatus(kind, text) {
+      const pill = document.getElementById('status-pill');
+      const lbl = document.getElementById('status-text');
+      if (pill) {
+        pill.className = 'status-pill' + (kind ? ' ' + kind : '');
+      }
+      if (lbl) lbl.textContent = text;
+    }
+
+    function sanitizeRoomCode(raw) {
+      return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+    }
+
+    function applyRemotePayload(rawStr) {
+      try {
+        const outer = JSON.parse(rawStr);
+        if (outer && outer.event && outer.event !== 'message') return;
+        const inner = (outer && typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
+        if (!inner || typeof inner.seconds !== 'number') return;
+        timerState.mode = inner.mode === 'stopwatch' ? 'stopwatch' : 'countdown';
+        timerState.seconds = inner.seconds;
+        timerState.presetSeconds = typeof inner.presetSeconds === 'number' ? inner.presetSeconds : 300;
+        timerState.running = !!inner.running;
+        timerState.sentAt = typeof inner.sentAt === 'number' ? inner.sentAt : Date.now();
+        setStatus('connected', 'Conectado · Sala ' + currentRoom);
+        document.body.classList.add('hide-bar');
+        renderClockTick();
+      } catch (_) {}
+    }
+
+    function connectToRoom(rawCode) {
+      const code = sanitizeRoomCode(rawCode);
+      if (code.length < 4) {
+        setStatus('error', 'Código inválido (mín. 4)');
+        return;
+      }
+      currentRoom = code;
+      const inp = document.getElementById('room-input');
+      if (inp) inp.value = code;
+      try { localStorage.setItem(VIEWER_STORAGE_KEY, code); } catch (_) {}
+
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+
+      setStatus('waiting', 'Conectando · Sala ' + code);
+
+      const topicUrl = 'https://ntfy.sh/' + NTFY_PREFIX + code;
+      fetch(topicUrl + '/json?poll=1&since=30m')
+        .then(r => r.text())
+        .then(txt => {
+          const lines = txt.trim().split('\n').filter(Boolean);
+          if (lines.length) applyRemotePayload(lines[lines.length - 1]);
+        })
+        .catch(() => {});
+
+      eventSource = new EventSource(topicUrl + '/sse?since=30m');
+      eventSource.onopen = () => {
+        setStatus('connected', 'Conectado · Sala ' + code);
+      };
+      eventSource.onmessage = ev => {
+        if (ev && ev.data) applyRemotePayload(ev.data);
+      };
+      eventSource.onerror = () => {
+        setStatus('waiting', 'Reconectando · Sala ' + code);
+      };
+    }
+
+    function connectFromInput() {
+      const inp = document.getElementById('room-input');
+      connectToRoom(inp ? inp.value : '');
+    }
+
+    function updatePiPButton(active) {
+      const btn = document.getElementById('btn-pip');
+      if (!btn) return;
+      btn.classList.toggle('active', !!active);
+      btn.innerHTML = active
+        ? '<i class="fa-solid fa-check"></i><span>Flotando</span>'
+        : '<i class="fa-solid fa-up-right-from-square"></i><span>Flotar sobre todo</span>';
+    }
+
+    async function toggleFloatOverAll() {
+      // 1. Si ya hay un Document PiP abierto, cerrarlo
+      if (docPipWindow && !docPipWindow.closed) {
+        docPipWindow.close();
+        docPipWindow = null;
+        docPipClockEl = null;
+        updatePiPButton(false);
+        return;
+      }
+      // 2. Si ya hay Video PiP abierto, cerrarlo
+      if (document.pictureInPictureElement) {
+        try { await document.exitPictureInPicture(); } catch (_) {}
+        videoPipActive = false;
+        updatePiPButton(false);
+        return;
+      }
+
+      // 3. Intentar Document Picture-in-Picture (ventana mini nativa siempre encima)
+      if ('documentPictureInPicture' in window) {
+        try {
+          const pipWin = await window.documentPictureInPicture.requestWindow({
+            width: 270,
+            height: 112
+          });
+          docPipWindow = pipWin;
+
+          const style = pipWin.document.createElement('style');
+          style.textContent = `
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              width: 100vw;
+              height: 100vh;
+              background: #0b1120;
+              color: #ffffff;
+              font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              overflow: hidden;
+              user-select: none;
+              transition: background 0.3s ease;
+            }
+            body.warning { background: #1c1304; }
+            body.finished { background: #26090c; }
+            .pip-clock {
+              font-size: clamp(42px, 24vw, 88px);
+              font-weight: 800;
+              font-variant-numeric: tabular-nums;
+              letter-spacing: 0.02em;
+              line-height: 1;
+              color: #ffffff;
+            }
+            .pip-clock.warning { color: #f59e0b; }
+            .pip-clock.finished { color: #ef4444; animation: p-pulse 1s infinite; }
+            @keyframes p-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+          `;
+          pipWin.document.head.appendChild(style);
+
+          const div = pipWin.document.createElement('div');
+          div.className = 'pip-clock';
+          pipWin.document.body.appendChild(div);
+          docPipClockEl = div;
+
+          pipWin.addEventListener('pagehide', () => {
+            docPipWindow = null;
+            docPipClockEl = null;
+            updatePiPButton(false);
+          });
+
+          updatePiPButton(true);
+          renderClockTick();
+          return;
+        } catch (_) {
+          docPipWindow = null;
+          docPipClockEl = null;
+        }
+      }
+
+      // 4. Fallback universal: Canvas -> Video Picture-in-Picture
+      try {
+        const canvas = document.getElementById('pip-helper-canvas');
+        const video = document.getElementById('pip-helper-video');
+        if (!canvas || !video || !canvas.captureStream || !video.requestPictureInPicture) {
+          alert('Tu navegador no admite ventanas flotantes Picture-in-Picture.');
+          return;
+        }
+        const liveSec = getLiveSeconds();
+        drawCanvasPiP(formatClock(liveSec), getVisualPhase(liveSec));
+        if (!video.srcObject) {
+          video.srcObject = canvas.captureStream(5);
+        }
+        await video.play();
+        await video.requestPictureInPicture();
+        videoPipActive = true;
+        updatePiPButton(true);
+
+        video.addEventListener('leavepictureinpicture', () => {
+          videoPipActive = false;
+          updatePiPButton(false);
+        }, { once: true });
+      } catch (err) {
+        alert('No se pudo activar la ventana flotante: ' + (err && err.message ? err.message : err));
+      }
+    }
+
+    function toggleFullscreen() {
+      const btn = document.getElementById('btn-fullscreen');
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+        if (btn) btn.innerHTML = '<i class="fa-solid fa-compress"></i>';
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+        if (btn) btn.innerHTML = '<i class="fa-solid fa-expand"></i>';
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      const btn = document.getElementById('btn-fullscreen');
+      if (btn) {
+        btn.innerHTML = document.fullscreenElement
+          ? '<i class="fa-solid fa-compress"></i>'
+          : '<i class="fa-solid fa-expand"></i>';
+      }
+    });
+
+    document.getElementById('room-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        connectFromInput();
+      }
+    });
+
+    (function initViewer() {
+      setInterval(renderClockTick, 250);
+      renderClockTick();
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get('sala') || params.get('room');
+      let savedRoom = '';
+      try { savedRoom = localStorage.getItem(VIEWER_STORAGE_KEY) || ''; } catch (_) {}
+      const initialRoom = sanitizeRoomCode(urlRoom || savedRoom);
+      if (initialRoom) {
+        const inp = document.getElementById('room-input');
+        if (inp) inp.value = initialRoom;
+        if (urlRoom || savedRoom) connectToRoom(initialRoom);
+      }
+    })();
+  </script>
+</body>
+</html>
