@@ -188,7 +188,7 @@
     </button>
   </div>
 
-  <canvas id="pip-helper-canvas" width="600" height="180"></canvas>
+  <canvas id="pip-helper-canvas" width="360" height="200"></canvas>
   <video id="pip-helper-video" muted playsinline autoplay></video>
 
   <script>
@@ -248,8 +248,8 @@
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const maxWidth = canvas.width * 0.92;
-      let fontSize = 165;
+      const maxWidth = canvas.width * 0.90;
+      let fontSize = 140;
       while (fontSize > 48) {
         ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
         if (ctx.measureText(formatted).width <= maxWidth) break;
@@ -263,7 +263,7 @@
       ctx.shadowOffsetY = 3;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(formatted, canvas.width / 2, canvas.height / 2 + 5);
+      ctx.fillText(formatted, canvas.width / 2, canvas.height / 2 + 4);
       ctx.restore();
     }
 
