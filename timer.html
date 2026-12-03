@@ -188,7 +188,7 @@
     </button>
   </div>
 
-  <canvas id="pip-helper-canvas" width="480" height="200"></canvas>
+  <canvas id="pip-helper-canvas" width="600" height="180"></canvas>
   <video id="pip-helper-video" muted playsinline autoplay></video>
 
   <script>
@@ -205,8 +205,6 @@
 
     let currentRoom = '';
     let eventSource = null;
-    let docPipWindow = null;
-    let docPipClockEl = null;
     let videoPipActive = false;
 
     function formatClock(totalSec) {
@@ -239,18 +237,34 @@
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const bg = phase === 'finished' ? '#26090c' : (phase === 'warning' ? '#1c1304' : '#0b1120');
+      const bg = phase === 'finished' ? '#2b070a' : (phase === 'warning' ? '#211402' : '#0a0a0a');
       const fg = phase === 'finished' ? '#ef4444' : (phase === 'warning' ? '#f59e0b' : '#ffffff');
 
+      ctx.save();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+      const maxWidth = canvas.width * 0.92;
+      let fontSize = 165;
+      while (fontSize > 48) {
+        ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        if (ctx.measureText(formatted).width <= maxWidth) break;
+        fontSize -= 4;
+      }
+
       ctx.fillStyle = fg;
-      const fontSize = formatted.length > 5 ? 92 : 124;
-      ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 3;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(formatted, canvas.width / 2, canvas.height / 2 + 4);
+      ctx.fillText(formatted, canvas.width / 2, canvas.height / 2 + 5);
+      ctx.restore();
     }
 
     function renderClockTick() {
@@ -267,12 +281,6 @@
       document.title = formatted + ' — Contómetro';
       document.body.classList.toggle('state-warning', phase === 'warning');
       document.body.classList.toggle('state-finished', phase === 'finished');
-
-      if (docPipClockEl && docPipWindow && !docPipWindow.closed) {
-        docPipClockEl.textContent = formatted;
-        docPipClockEl.className = 'pip-clock ' + phase;
-        docPipWindow.document.body.className = phase;
-      }
 
       if (videoPipActive) {
         drawCanvasPiP(formatted, phase);
@@ -363,15 +371,6 @@
     }
 
     async function toggleFloatOverAll() {
-      // 1. Si ya hay un Document PiP abierto, cerrarlo
-      if (docPipWindow && !docPipWindow.closed) {
-        docPipWindow.close();
-        docPipWindow = null;
-        docPipClockEl = null;
-        updatePiPButton(false);
-        return;
-      }
-      // 2. Si ya hay Video PiP abierto, cerrarlo
       if (document.pictureInPictureElement) {
         try { await document.exitPictureInPicture(); } catch (_) {}
         videoPipActive = false;
@@ -379,68 +378,6 @@
         return;
       }
 
-      // 3. Intentar Document Picture-in-Picture (ventana mini nativa siempre encima)
-      if ('documentPictureInPicture' in window) {
-        try {
-          const pipWin = await window.documentPictureInPicture.requestWindow({
-            width: 270,
-            height: 112
-          });
-          docPipWindow = pipWin;
-
-          const style = pipWin.document.createElement('style');
-          style.textContent = `
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            body {
-              width: 100vw;
-              height: 100vh;
-              background: #0b1120;
-              color: #ffffff;
-              font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              overflow: hidden;
-              user-select: none;
-              transition: background 0.3s ease;
-            }
-            body.warning { background: #1c1304; }
-            body.finished { background: #26090c; }
-            .pip-clock {
-              font-size: clamp(42px, 24vw, 88px);
-              font-weight: 800;
-              font-variant-numeric: tabular-nums;
-              letter-spacing: 0.02em;
-              line-height: 1;
-              color: #ffffff;
-            }
-            .pip-clock.warning { color: #f59e0b; }
-            .pip-clock.finished { color: #ef4444; animation: p-pulse 1s infinite; }
-            @keyframes p-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-          `;
-          pipWin.document.head.appendChild(style);
-
-          const div = pipWin.document.createElement('div');
-          div.className = 'pip-clock';
-          pipWin.document.body.appendChild(div);
-          docPipClockEl = div;
-
-          pipWin.addEventListener('pagehide', () => {
-            docPipWindow = null;
-            docPipClockEl = null;
-            updatePiPButton(false);
-          });
-
-          updatePiPButton(true);
-          renderClockTick();
-          return;
-        } catch (_) {
-          docPipWindow = null;
-          docPipClockEl = null;
-        }
-      }
-
-      // 4. Fallback universal: Canvas -> Video Picture-in-Picture
       try {
         const canvas = document.getElementById('pip-helper-canvas');
         const video = document.getElementById('pip-helper-video');
@@ -451,7 +388,7 @@
         const liveSec = getLiveSeconds();
         drawCanvasPiP(formatClock(liveSec), getVisualPhase(liveSec));
         if (!video.srcObject) {
-          video.srcObject = canvas.captureStream(5);
+          video.srcObject = canvas.captureStream(10);
         }
         await video.play();
         await video.requestPictureInPicture();
