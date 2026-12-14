@@ -33,26 +33,59 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: clamp(12px, 3vh, 28px);
+      gap: 0;
       padding: 24px;
     }
 
+    #note-section {
+      width: 100%;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(14px);
+      transition:
+        grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.36s ease,
+        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.has-note #note-section {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .note-section-inner {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+    #note-divider {
+      width: min(62vw, 520px);
+      height: 2px;
+      margin: clamp(12px, 2.8vh, 26px) 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+      transform: scaleX(0);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
+    }
+    body.has-note #note-divider {
+      transform: scaleX(1);
+    }
+
     #projector-note {
-      display: none;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 4px 12px;
       max-width: 88vw;
-      padding: 10px 22px;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.16);
       color: #f8fafc;
-      font-size: clamp(20px, 4.2vw, 48px);
+      font-size: clamp(22px, 4.8vw, 54px);
       font-weight: 700;
       line-height: 1.25;
       text-align: center;
       word-break: break-word;
-      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
     }
-    #projector-note.show { display: block; }
     #projector-note.vibrate-twice { animation: note-vibrate 0.34s ease-in-out 2; }
 
     @keyframes note-vibrate {
@@ -106,7 +139,10 @@
       color: #ffffff;
       text-align: center;
       text-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
-      transition: color 0.25s ease;
+      transition: font-size 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+    }
+    body.has-note #clock-display {
+      font-size: clamp(42px, 12vw, 140px);
     }
     #clock-display.warning { color: #f59e0b; }
     #clock-display.finished {
@@ -234,7 +270,12 @@
 
   <main id="clock-stage">
     <div id="clock-display">05:00</div>
-    <div id="projector-note" aria-live="polite"></div>
+    <div id="note-section" aria-live="polite">
+      <div class="note-section-inner">
+        <div id="note-divider"></div>
+        <div id="projector-note"></div>
+      </div>
+    </div>
   </main>
 
   <div id="control-bar">
@@ -380,21 +421,47 @@
       return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
     }
 
+    let noteClearTimer = null;
+
     function renderProjectorNote(triggerShake) {
       const noteEl = document.getElementById('projector-note');
       if (!noteEl) return;
       const text = (timerState.note || '').trim();
+      if (noteClearTimer) {
+        clearTimeout(noteClearTimer);
+        noteClearTimer = null;
+      }
+
+      if (!text) {
+        noteEl.classList.remove('vibrate-twice');
+        document.body.classList.remove('has-note');
+        noteClearTimer = setTimeout(() => {
+          if (!document.body.classList.contains('has-note')) {
+            noteEl.textContent = '';
+          }
+          noteClearTimer = null;
+        }, 460);
+        return;
+      }
+
+      const wasVisible = document.body.classList.contains('has-note');
       noteEl.textContent = text;
-      noteEl.classList.toggle('show', !!text);
-      if (triggerShake && text && timerState.noteShake) {
-        noteEl.classList.remove('vibrate-twice');
-        void noteEl.offsetWidth;
-        noteEl.classList.add('vibrate-twice');
-        if ('vibrate' in navigator) {
-          try { navigator.vibrate([120, 80, 120]); } catch (_) {}
+      document.body.classList.add('has-note');
+
+      if (triggerShake && timerState.noteShake) {
+        const doShake = () => {
+          noteEl.classList.remove('vibrate-twice');
+          void noteEl.offsetWidth;
+          noteEl.classList.add('vibrate-twice');
+          if ('vibrate' in navigator) {
+            try { navigator.vibrate([120, 80, 120]); } catch (_) {}
+          }
+        };
+        if (wasVisible) {
+          doShake();
+        } else {
+          setTimeout(doShake, 260);
         }
-      } else if (!text) {
-        noteEl.classList.remove('vibrate-twice');
       }
     }
 
