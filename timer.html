@@ -30,10 +30,72 @@
       flex: 1;
       width: 100%;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: clamp(12px, 3vh, 28px);
       padding: 24px;
     }
+
+    #projector-note {
+      display: none;
+      max-width: 88vw;
+      padding: 10px 22px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: clamp(20px, 4.2vw, 48px);
+      font-weight: 700;
+      line-height: 1.25;
+      text-align: center;
+      word-break: break-word;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    }
+    #projector-note.show { display: block; }
+    #projector-note.vibrate-twice { animation: note-vibrate 0.34s ease-in-out 2; }
+
+    @keyframes note-vibrate {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-10px); }
+      40% { transform: translateX(10px); }
+      60% { transform: translateX(-7px); }
+      80% { transform: translateX(7px); }
+    }
+
+    #btn-toggle-bar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 30;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: opacity 0.2s ease, background 0.15s ease;
+    }
+    body.controls-hidden #btn-toggle-bar,
+    body.is-fullscreen #btn-toggle-bar {
+      opacity: 0.32;
+    }
+    #btn-toggle-bar:hover,
+    #btn-toggle-bar:active {
+      opacity: 1 !important;
+      background: rgba(30, 41, 59, 0.92);
+    }
+    body.controls-hidden #control-bar { display: none !important; }
+    :fullscreen #btn-pip,
+    :-webkit-full-screen #btn-pip,
+    body.is-fullscreen #btn-pip { display: none !important; }
 
     #clock-display {
       font-size: clamp(72px, 23vw, 280px);
@@ -166,8 +228,13 @@
   </style>
 </head>
 <body>
+  <button type="button" id="btn-toggle-bar" onclick="toggleControlBar()" title="Mostrar / ocultar opciones de sala">
+    <i class="fa-solid fa-sliders"></i>
+  </button>
+
   <main id="clock-stage">
     <div id="clock-display">05:00</div>
+    <div id="projector-note" aria-live="polite"></div>
   </main>
 
   <div id="control-bar">
@@ -200,7 +267,10 @@
       seconds: 300,
       presetSeconds: 300,
       running: false,
-      sentAt: Date.now()
+      sentAt: Date.now(),
+      note: '',
+      noteId: 0,
+      noteShake: false
     };
 
     let currentRoom = '';
@@ -208,6 +278,8 @@
     let docPipWindow = null;
     let docPipClockEl = null;
     let videoPipActive = false;
+    let wakeLockSentinel = null;
+    let lastAnimatedNoteId = 0;
 
     function formatClock(totalSec) {
       const safe = Math.max(0, Math.floor(totalSec));
@@ -308,6 +380,24 @@
       return String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
     }
 
+    function renderProjectorNote(triggerShake) {
+      const noteEl = document.getElementById('projector-note');
+      if (!noteEl) return;
+      const text = (timerState.note || '').trim();
+      noteEl.textContent = text;
+      noteEl.classList.toggle('show', !!text);
+      if (triggerShake && text && timerState.noteShake) {
+        noteEl.classList.remove('vibrate-twice');
+        void noteEl.offsetWidth;
+        noteEl.classList.add('vibrate-twice');
+        if ('vibrate' in navigator) {
+          try { navigator.vibrate([120, 80, 120]); } catch (_) {}
+        }
+      } else if (!text) {
+        noteEl.classList.remove('vibrate-twice');
+      }
+    }
+
     function applyRemotePayload(rawStr) {
       try {
         const outer = JSON.parse(rawStr);
@@ -319,9 +409,17 @@
         timerState.presetSeconds = typeof inner.presetSeconds === 'number' ? inner.presetSeconds : 300;
         timerState.running = !!inner.running;
         timerState.sentAt = typeof inner.sentAt === 'number' ? inner.sentAt : Date.now();
+        if (typeof inner.note === 'string') {
+          timerState.note = inner.note.trim();
+          timerState.noteShake = !!inner.noteShake;
+          timerState.noteId = inner.noteId || 0;
+        }
+        const isNewNote = !!(timerState.note && timerState.noteId && timerState.noteId !== lastAnimatedNoteId);
+        if (isNewNote) lastAnimatedNoteId = timerState.noteId;
         setStatus('connected', 'Conectado · Sala ' + currentRoom);
         document.body.classList.add('hide-bar');
         renderClockTick();
+        renderProjectorNote(isNewNote);
       } catch (_) {}
     }
 
@@ -485,23 +583,67 @@
       }
     }
 
-    function toggleFullscreen() {
-      const btn = document.getElementById('btn-fullscreen');
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-        if (btn) btn.innerHTML = '<i class="fa-solid fa-compress"></i>';
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-        if (btn) btn.innerHTML = '<i class="fa-solid fa-expand"></i>';
+    async function acquireWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLockSentinel) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => {
+          wakeLockSentinel = null;
+        });
+      } catch (_) {
+        wakeLockSentinel = null;
       }
     }
 
-    document.addEventListener('fullscreenchange', () => {
+    async function releaseWakeLock() {
+      if (!wakeLockSentinel) return;
+      try { await wakeLockSentinel.release(); } catch (_) {}
+      wakeLockSentinel = null;
+    }
+
+    function toggleControlBar() {
+      const hidden = document.body.classList.toggle('controls-hidden');
+      const btn = document.getElementById('btn-toggle-bar');
+      if (btn) {
+        btn.innerHTML = hidden ? '<i class="fa-regular fa-eye"></i>' : '<i class="fa-solid fa-sliders"></i>';
+        btn.title = hidden ? 'Mostrar opciones de sala' : 'Ocultar opciones de sala';
+      }
+    }
+
+    function syncFullscreenUI() {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      document.body.classList.toggle('is-fullscreen', isFs);
       const btn = document.getElementById('btn-fullscreen');
       if (btn) {
-        btn.innerHTML = document.fullscreenElement
+        btn.innerHTML = isFs
           ? '<i class="fa-solid fa-compress"></i>'
           : '<i class="fa-solid fa-expand"></i>';
+      }
+      if (isFs) {
+        acquireWakeLock();
+      } else {
+        releaseWakeLock();
+      }
+    }
+
+    function toggleFullscreen() {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl) {
+        const docEl = document.documentElement;
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (req) Promise.resolve(req.call(docEl)).catch(() => {});
+        acquireWakeLock();
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+      }
+    }
+
+    document.addEventListener('fullscreenchange', syncFullscreenUI);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (document.fullscreenElement || document.webkitFullscreenElement)) {
+        acquireWakeLock();
       }
     });
 
