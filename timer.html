@@ -306,6 +306,8 @@
     const timerState = {
       mode: 'countdown',
       seconds: 300,
+      remainingMs: 300000,
+      anchorAt: Date.now(),
       presetSeconds: 300,
       running: false,
       sentAt: Date.now(),
@@ -332,12 +334,19 @@
     }
 
     function getLiveSeconds() {
-      if (!timerState.running) return Math.max(0, Math.floor(timerState.seconds));
-      const elapsed = Math.max(0, Math.floor((Date.now() - timerState.sentAt) / 1000));
-      if (timerState.mode === 'countdown') {
-        return Math.max(0, Math.floor(timerState.seconds) - elapsed);
+      const baseMs = (typeof timerState.remainingMs === 'number' && !isNaN(timerState.remainingMs))
+        ? timerState.remainingMs
+        : (Math.max(0, Number(timerState.seconds) || 0) * 1000);
+      if (!timerState.running) {
+        return timerState.mode === 'countdown'
+          ? Math.max(0, Math.ceil(baseMs / 1000))
+          : Math.max(0, Math.floor(baseMs / 1000));
       }
-      return Math.floor(timerState.seconds) + elapsed;
+      const elapsedMs = Math.max(0, Date.now() - (timerState.anchorAt || Date.now()));
+      if (timerState.mode === 'countdown') {
+        return Math.max(0, Math.ceil((baseMs - elapsedMs) / 1000));
+      }
+      return Math.max(0, Math.floor((baseMs + elapsedMs) / 1000));
     }
 
     function getVisualPhase(sec) {
@@ -465,17 +474,24 @@
       }
     }
 
-    function applyRemotePayload(rawStr) {
+    function applyRemotePayload(rawStr, opts = { isLive: true }) {
       try {
         const outer = JSON.parse(rawStr);
         if (outer && outer.event && outer.event !== 'message') return;
         const inner = (outer && typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
         if (!inner || typeof inner.seconds !== 'number') return;
+        const baseMs = (typeof inner.remainingMs === 'number' && !isNaN(inner.remainingMs))
+          ? inner.remainingMs
+          : (inner.seconds * 1000);
         timerState.mode = inner.mode === 'stopwatch' ? 'stopwatch' : 'countdown';
         timerState.seconds = inner.seconds;
+        timerState.remainingMs = Math.max(0, baseMs);
         timerState.presetSeconds = typeof inner.presetSeconds === 'number' ? inner.presetSeconds : 300;
         timerState.running = !!inner.running;
         timerState.sentAt = typeof inner.sentAt === 'number' ? inner.sentAt : Date.now();
+        timerState.anchorAt = (opts && opts.isLive === false)
+          ? ((outer && typeof outer.time === 'number') ? (outer.time * 1000) : timerState.sentAt)
+          : (Date.now() - 150);
         if (typeof inner.note === 'string') {
           timerState.note = inner.note.trim();
           timerState.noteShake = !!inner.noteShake;
@@ -513,7 +529,7 @@
         .then(r => r.text())
         .then(txt => {
           const lines = txt.trim().split('\n').filter(Boolean);
-          if (lines.length) applyRemotePayload(lines[lines.length - 1]);
+          if (lines.length) applyRemotePayload(lines[lines.length - 1], { isLive: false });
         })
         .catch(() => {});
 
@@ -522,7 +538,7 @@
         setStatus('connected', 'Conectado · Sala ' + code);
       };
       eventSource.onmessage = ev => {
-        if (ev && ev.data) applyRemotePayload(ev.data);
+        if (ev && ev.data) applyRemotePayload(ev.data, { isLive: true });
       };
       eventSource.onerror = () => {
         setStatus('waiting', 'Reconectando · Sala ' + code);
@@ -722,7 +738,7 @@
     });
 
     (function initViewer() {
-      setInterval(renderClockTick, 250);
+      setInterval(renderClockTick, 100);
       renderClockTick();
       const params = new URLSearchParams(window.location.search);
       const urlRoom = params.get('sala') || params.get('room');
