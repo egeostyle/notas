@@ -3127,7 +3127,7 @@ document.getElementById('delete-modal-overlay').addEventListener('click',e=>{if(
 
 // ── COPIAR CRITERIOS / ENVIAR NOTAS AL PLUGIN CIBERTEC ────────────────────────
 
-function sendGradesToPlugin() {
+async function sendGradesToPlugin() {
   const courses = Array.isArray(state.courses) ? state.courses : [];
   if (!courses.length) {
     showToast('No hay cursos registrados para enviar.', 'warning');
@@ -3168,6 +3168,43 @@ function sendGradesToPlugin() {
     return;
   }
 
+  const marksInfo = await new Promise(resolve => {
+    let done = false;
+    const t = setTimeout(() => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('message', onMarks);
+      resolve({ responded: false, count: 0 });
+    }, 450);
+    function onMarks(event) {
+      if (event.source !== window || !event.data || event.data.type !== 'EGEORGE_NOTAS_MARKS_COUNT') return;
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      window.removeEventListener('message', onMarks);
+      resolve({ responded: true, count: Number(event.data.count || 0) });
+    }
+    window.addEventListener('message', onMarks);
+    window.postMessage({ type: 'EGEORGE_NOTAS_GET_MARKS_COUNT' }, '*');
+  });
+
+  if (!marksInfo.responded && document.documentElement.dataset.egeorgePlugin !== 'ready') {
+    showToast('No se detectó la extensión de Cibertec.\nActívala en brave://extensions (carpeta extension-cibertec) y recarga esta página.', 'warning', 6000);
+    return;
+  }
+
+  let resetMarks = false;
+  if (marksInfo.count > 0) {
+    resetMarks = await showConfirmModal(
+      `El plugin tiene ${marksInfo.count} evaluación(es) marcada(s) en verde como ya subidas.\n\n¿Deseas borrar esas marcas verdes al volver a subir las notas?`,
+      {
+        title: 'Evaluaciones marcadas como subidas',
+        confirmText: 'Sí, borrar marcas',
+        cancelText: 'No, conservar'
+      }
+    );
+  }
+
   const activeEv = currentEval();
   const payload = {
     version: 2,
@@ -3195,11 +3232,12 @@ function sendGradesToPlugin() {
       showToast('Error del plugin: ' + (event.data.error || 'No se pudo guardar el lote.'), 'error', 5000);
       return;
     }
-    showToast(`${sectionCount} aulas (${totalStudents} alumnos) sincronizadas con el plugin de Cibertec.`, 'success', 4800);
+    const extra = event.data.marksReset ? ' (marcas reiniciadas)' : '';
+    showToast(`${sectionCount} aulas (${totalStudents} alumnos) sincronizadas con el plugin de Cibertec${extra}.`, 'success', 4800);
   }
 
   window.addEventListener('message', onAck);
-  window.postMessage({ type: 'EGEORGE_NOTAS_SEND_TO_PLUGIN', payload }, '*');
+  window.postMessage({ type: 'EGEORGE_NOTAS_SEND_TO_PLUGIN', payload, resetMarks }, '*');
 }
 
 async function copyAttendeesToClipboard() {
