@@ -4887,85 +4887,12 @@ function applyAutomaticContrast(customBg, currentThemeKey) {
 }
 
 
-// ── PASSWORD PROTECT SAVE HTML & SECURITY ──────────────────────────────────────
-const DEFAULT_SAVE_PASS_HASH = '0522a55e2d5f0993a3d66d28864b2862a7218a75ea7968b075333434404485c3'; // SHA-256('george')
-
-function saveHTML(){
-  const modal=document.getElementById('password-modal-overlay');
-  if(!modal){ doSaveHTML(); return; }
-  document.getElementById('password-input').value='';
-  document.getElementById('password-error').textContent='';
-  modal.classList.add('show');
-  setTimeout(()=>document.getElementById('password-input').focus(),50);
-}
-
-function closePasswordModal(){
-  const m=document.getElementById('password-modal-overlay');
-  if(m) m.classList.remove('show');
-}
-
-async function confirmPassword(){
-  const val=(document.getElementById('password-input').value||'');
-  const targetHash = state.security?.savePassHash || DEFAULT_SAVE_PASS_HASH;
-  const inputHash = await _lh(val);
-  if(inputHash !== targetHash){
-    document.getElementById('password-error').textContent='Contraseña incorrecta.';
-    document.getElementById('password-input').value='';
-    document.getElementById('password-input').focus();
-    return;
-  }
-  closePasswordModal();
-  doSaveHTML();
-}
-
-function openChangePasswordModal(){
-  closePasswordModal();
-  document.getElementById('current-pass-input').value='';
-  document.getElementById('new-pass-input').value='';
-  document.getElementById('confirm-new-pass-input').value='';
-  document.getElementById('change-pass-error').textContent='';
-  document.getElementById('change-pass-modal-overlay').classList.add('show');
-  setTimeout(()=>document.getElementById('current-pass-input').focus(),50);
-}
-
-function closeChangePasswordModal(){
-  document.getElementById('change-pass-modal-overlay').classList.remove('show');
-}
-
-async function confirmChangePassword(){
-  const curr = document.getElementById('current-pass-input').value;
-  const next = document.getElementById('new-pass-input').value;
-  const conf = document.getElementById('confirm-new-pass-input').value;
-  const err = document.getElementById('change-pass-error');
-  if(!curr || !next || !conf){
-    err.textContent = 'Completa todos los campos.';
-    return;
-  }
-  const targetHash = state.security?.savePassHash || DEFAULT_SAVE_PASS_HASH;
-  if(await _lh(curr) !== targetHash){
-    err.textContent = 'La contraseña actual no es correcta.';
-    return;
-  }
-  if(next.length < 3){
-    err.textContent = 'La nueva contraseña debe tener al menos 3 caracteres.';
-    return;
-  }
-  if(next !== conf){
-    err.textContent = 'Las nuevas contraseñas no coinciden.';
-    return;
-  }
-  if(!state.security) state.security = {};
-  state.security.savePassHash = await _lh(next);
-  closeChangePasswordModal();
-  showToast('Contraseña de guardado actualizada correctamente.', 'success');
-}
-
 // ── UNIFIED HTML SERIALIZATION (CLEAN INJECTION BUGFIX) ────────────────────────
 function cleanTransientCloneNodes(cloneRoot) {
   if (!cloneRoot || !cloneRoot.querySelector) return;
   ['#github-modal-overlay', '#restore-modal-overlay', '#metrics-modal-overlay',
    '#gsheet-modal-overlay', '#group-notes-modal-overlay', '#delete-criteria-modal-overlay',
-   '#delete-eval-modal-overlay', '#password-modal-overlay', '#config-modal-overlay',
+   '#delete-eval-modal-overlay', '#config-modal-overlay',
    '#presentation-timer-panel', '#app-confirm-modal-overlay'
   ].forEach(sel => {
     const el = cloneRoot.querySelector(sel);
@@ -5030,19 +4957,6 @@ function serializeCurrentHTML(targetDoc = document){
   }
   
   return src;
-}
-
-function doSaveHTML(){
-  state.lastSaved = Date.now();
-  state.lastModified = Date.now();
-  const saved = serializeCurrentHTML(document);
-  hasUnsavedChanges = false;
-  if (typeof updateUnsavedIndicator === 'function') updateUnsavedIndicator(false);
-  saveLocalSnapshot();
-  const banner = document.getElementById('recovery-banner');
-  if (banner) banner.style.display = 'none';
-  const fname=(state.activeCourse?.subName||'dashboard_notas').replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]/g,'_');
-  triggerDownload(saved, fname+'.html');
 }
 
 // ── DATABASE ───────────────────────────────────────────────────────────────────
@@ -6979,25 +6893,6 @@ document.addEventListener('DOMContentLoaded', function(){
   const forceFloatBtn = document.getElementById('btn-github');
   if (forceFloatBtn) forceFloatBtn.classList.remove('syncing', 'success', 'error');
 
-  const pwOverlay=document.getElementById('password-modal-overlay');
-  if(pwOverlay){
-    pwOverlay.addEventListener('click',e=>{ if(e.target===pwOverlay) closePasswordModal(); });
-    document.getElementById('password-input').addEventListener('keydown',e=>{
-      if(e.key==='Enter') confirmPassword();
-      if(e.key==='Escape') closePasswordModal();
-    });
-  }
-  const changePwOverlay=document.getElementById('change-pass-modal-overlay');
-  if(changePwOverlay){
-    changePwOverlay.addEventListener('click',e=>{ if(e.target===changePwOverlay) closeChangePasswordModal(); });
-    ['current-pass-input','new-pass-input','confirm-new-pass-input'].forEach(id=>{
-      const inp = document.getElementById(id);
-      if(inp) inp.addEventListener('keydown',e=>{
-        if(e.key==='Enter') confirmChangePassword();
-        if(e.key==='Escape') closeChangePasswordModal();
-      });
-    });
-  }
   const noteOverlay=document.getElementById('student-note-modal-overlay');
   if(noteOverlay){
     noteOverlay.addEventListener('click',e=>{ if(e.target===noteOverlay) closeStudentNoteModal(); });
