@@ -2010,14 +2010,14 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #2563eb) 36%, transparent);
   }
 
-  /* ── PESTAÑA ACCIONES DEL SISTEMA (DISEÑO 2x2 LIMPIO) ── */
+  /* ── PESTAÑA ACCIONES DEL SISTEMA (3 TARJETAS SIMÉTRICAS + SESIÓN) ── */
   .sys-actions-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
     align-items: stretch;
   }
-  @media (max-width: 600px) {
+  @media (max-width: 640px) {
     .sys-actions-grid { grid-template-columns: 1fr; }
   }
   #config-tab-actions button.sys-action-card {
@@ -2025,9 +2025,11 @@
     height: 100%;
     text-align: left;
     display: flex;
-    align-items: center;
-    gap: 13px;
-    padding: 15px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 18px 16px;
     border-radius: 14px;
     background: rgba(128, 128, 128, 0.06) !important;
     border: 1px solid rgba(128, 128, 128, 0.16) !important;
@@ -2046,6 +2048,13 @@
   #config-modal-box button.btn-reset-accent {
     margin-left: auto !important;
   }
+  .sys-action-top {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
   .sys-action-icon {
     width: 42px;
     height: 42px;
@@ -2061,31 +2070,44 @@
   .sys-action-icon.tone-report { background: rgba(139, 92, 246, 0.14); color: #8b5cf6; }
   .sys-action-icon.tone-confetti { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
   .sys-action-text {
-    flex: 1;
+    width: 100%;
     min-width: 0;
   }
   .sys-action-title {
     display: block;
-    font-size: 13.5px;
+    font-size: 14px;
     font-weight: 700;
     line-height: 1.25;
-    margin-bottom: 3px;
+    margin-bottom: 4px;
   }
   .sys-action-desc {
     display: block;
     font-size: 11.5px;
+    opacity: 0.72;
+    line-height: 1.4;
+  }
+  .sys-action-foot {
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid rgba(128, 128, 128, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
     opacity: 0.7;
-    line-height: 1.35;
+    transition: opacity .15s ease, color .15s ease;
+  }
+  #config-tab-actions button.sys-action-card:hover .sys-action-foot {
+    opacity: 1;
+    color: var(--accent, #2563eb);
   }
   .sys-action-arrow {
-    font-size: 12px;
-    opacity: 0.35;
-    flex-shrink: 0;
-    transition: transform .15s ease, opacity .15s ease;
+    font-size: 11px;
+    transition: transform .15s ease;
   }
   #config-tab-actions button.sys-action-card:hover .sys-action-arrow {
-    opacity: 0.85;
-    transform: translateX(2px);
+    transform: translateX(3px);
   }
   .sys-session-bar {
     margin-top: 16px;
@@ -2399,7 +2421,8 @@
   .db-scroll-body {
     flex: 1;
     overflow-y: auto;
-    padding: 2px 4px 2px 2px;
+    scrollbar-gutter: stable;
+    padding: 4px 16px 6px 2px;
   }
   .backup-action-grid {
     display: grid;
@@ -2880,4 +2903,228 @@
     opacity: 0.86;
     cursor: pointer;
     user-select: none;
+  }
+
+  /* ── SCROLLBARS LIMPIOS Y ESPACIADOS EN MODALES ── */
+  .modal-scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding: 4px 16px 6px 2px;
+  }
+  .modal-scroll-area,
+  .db-scroll-body,
+  .confetti-scroll-body,
+  #db-backup-slots-list {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.32) transparent;
+  }
+  .modal-scroll-area::-webkit-scrollbar,
+  .db-scroll-body::-webkit-scrollbar,
+  .confetti-scroll-body::-webkit-scrollbar,
+  #db-backup-slots-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .modal-scroll-area::-webkit-scrollbar-track,
+  .db-scroll-body::-webkit-scrollbar-track,
+  .confetti-scroll-body::-webkit-scrollbar-track,
+  #db-backup-slots-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .modal-scroll-area::-webkit-scrollbar-thumb,
+  .db-scroll-body::-webkit-scrollbar-thumb,
+  .confetti-scroll-body::-webkit-scrollbar-thumb,
+  #db-backup-slots-list::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.3);
+    border-radius: 999px;
+  }
+  .modal-scroll-area::-webkit-scrollbar-thumb:hover,
+  .db-scroll-body::-webkit-scrollbar-thumb:hover,
+  .confetti-scroll-body::-webkit-scrollbar-thumb:hover,
+  #db-backup-slots-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(128, 128, 128, 0.52);
+  }
+
+  /* ── MODAL REDISEÑADO: CONFIGURACIÓN DE CELEBRACIÓN ── */
+  #confetti-modal-box {
+    max-width: 560px;
+    width: 94vw;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 24px;
+    overflow: hidden;
+  }
+  .confetti-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .confetti-scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding: 4px 16px 6px 2px;
+  }
+  #confetti-modal-overlay .confetti-preset-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+  }
+  #confetti-modal-overlay select#confetti-preset-select {
+    flex: 1 !important;
+    min-width: 0 !important;
+    height: 36px !important;
+    margin: 0 !important;
+    padding: 0 11px !important;
+    border-radius: 9px !important;
+    border: 1px solid rgba(128, 128, 128, 0.24) !important;
+    background: rgba(128, 128, 128, 0.07) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    outline: none !important;
+  }
+  #confetti-modal-overlay button.confetti-preset-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 9px;
+    border: 1px solid rgba(128, 128, 128, 0.22) !important;
+    background: rgba(128, 128, 128, 0.1) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+  #confetti-modal-overlay button.confetti-preset-btn:hover {
+    background: rgba(128, 128, 128, 0.18) !important;
+  }
+  #confetti-modal-overlay button.confetti-preset-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.16) !important;
+    border-color: rgba(239, 68, 68, 0.4) !important;
+    color: #ef4444 !important;
+  }
+  #confetti-modal-overlay .confetti-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 13px;
+    border-radius: 11px;
+    background: rgba(128, 128, 128, 0.06);
+    border: 1px solid rgba(128, 128, 128, 0.15);
+    margin-bottom: 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: inherit;
+  }
+  .confetti-section {
+    padding: 14px 0;
+    border-top: 1px solid rgba(128, 128, 128, 0.14);
+  }
+  .confetti-section:first-of-type {
+    border-top: none;
+    padding-top: 2px;
+  }
+  .confetti-section-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.72;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .confetti-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 520px) {
+    .confetti-grid-2 { grid-template-columns: 1fr; }
+  }
+  #confetti-modal-overlay .confetti-config-field {
+    margin-bottom: 8px;
+  }
+  #confetti-modal-overlay .confetti-config-field:last-child {
+    margin-bottom: 0;
+  }
+  #confetti-modal-overlay .confetti-config-field label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: inherit !important;
+    opacity: 0.78;
+    margin: 0 0 5px 0 !important;
+  }
+  #confetti-modal-overlay input[type="text"],
+  #confetti-modal-overlay input[type="number"] {
+    width: 100% !important;
+    height: 36px !important;
+    margin: 0 !important;
+    padding: 0 11px !important;
+    border-radius: 9px !important;
+    border: 1px solid rgba(128, 128, 128, 0.24) !important;
+    background: rgba(128, 128, 128, 0.06) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 12.5px !important;
+    outline: none !important;
+  }
+  #confetti-modal-overlay input[type="text"]:focus,
+  #confetti-modal-overlay input[type="number"]:focus {
+    border-color: var(--accent, #2563eb) !important;
+  }
+  #confetti-modal-overlay input[type="color"] {
+    width: 100% !important;
+    height: 36px !important;
+    margin: 0 !important;
+    padding: 3px !important;
+    border-radius: 9px !important;
+    border: 1px solid rgba(128, 128, 128, 0.24) !important;
+    background: rgba(128, 128, 128, 0.06) !important;
+    box-shadow: none !important;
+    cursor: pointer;
+  }
+  .confetti-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(128, 128, 128, 0.16);
+    flex-wrap: wrap;
+  }
+  #confetti-modal-overlay button.confetti-io-btn {
+    height: 34px;
+    padding: 0 11px !important;
+    margin: 0 !important;
+    border-radius: 9px;
+    border: 1px solid rgba(128, 128, 128, 0.22) !important;
+    background: rgba(128, 128, 128, 0.09) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #confetti-modal-overlay button.confetti-io-btn:hover {
+    background: rgba(128, 128, 128, 0.18) !important;
   }
