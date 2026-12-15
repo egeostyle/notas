@@ -1998,3 +1998,115 @@
     line-height: 1.5;
     white-space: pre-line;
   }
+
+  /* ── PESTAÑA ACCIONES DEL SISTEMA (DISEÑO 2x2 LIMPIO) ── */
+  .sys-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .sys-actions-grid { grid-template-columns: 1fr; }
+  }
+  #config-tab-actions button.sys-action-card {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 15px 16px;
+    border-radius: 14px;
+    background: rgba(128, 128, 128, 0.06) !important;
+    border: 1px solid rgba(128, 128, 128, 0.16) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    cursor: pointer;
+    transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  #config-tab-actions button.sys-action-card:hover {
+    background: rgba(128, 128, 128, 0.11) !important;
+    border-color: var(--accent, #2563eb) !important;
+    transform: translateY(-1px);
+  }
+  #config-tab-actions button.sys-action-card:active {
+    transform: translateY(0);
+  }
+  .sys-action-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+  .sys-action-icon.tone-db { background: rgba(59, 130, 246, 0.14); color: #3b82f6; }
+  .sys-action-icon.tone-sheets { background: rgba(16, 185, 129, 0.14); color: #10b981; }
+  .sys-action-icon.tone-report { background: rgba(139, 92, 246, 0.14); color: #8b5cf6; }
+  .sys-action-icon.tone-confetti { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+  .sys-action-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .sys-action-title {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 3px;
+  }
+  .sys-action-desc {
+    display: block;
+    font-size: 11.5px;
+    opacity: 0.7;
+    line-height: 1.35;
+  }
+  .sys-action-arrow {
+    font-size: 12px;
+    opacity: 0.35;
+    flex-shrink: 0;
+    transition: transform .15s ease, opacity .15s ease;
+  }
+  #config-tab-actions button.sys-action-card:hover .sys-action-arrow {
+    opacity: 0.85;
+    transform: translateX(2px);
+  }
+  .sys-session-bar {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(128, 128, 128, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .sys-session-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    opacity: 0.72;
+    font-weight: 600;
+  }
+  #config-tab-actions button.sys-logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(220, 38, 38, 0.1) !important;
+    border: 1px solid rgba(220, 38, 38, 0.28) !important;
+    color: #ef4444 !important;
+    box-shadow: none !important;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  #config-tab-actions button.sys-logout-btn:hover {
+    background: #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
+  }
