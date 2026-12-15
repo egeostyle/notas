@@ -3125,7 +3125,67 @@ document.getElementById('delete-modal-overlay').addEventListener('click',e=>{if(
 
 // ── CRITERIA ──────────────────────────────────────────────────────────────────
 
-// ── COPIAR CRITERIOS AL PORTAPAPELES (Formato Enriquecido con Negrita) ──────────
+// ── COPIAR CRITERIOS / ENVIAR NOTAS AL PLUGIN CIBERTEC ────────────────────────
+
+function sendGradesToPlugin() {
+  if (!state.activeCourse) {
+    showToast('Selecciona un curso primero.', 'warning');
+    return;
+  }
+  const d = ensureData(state.activeCourse.subId);
+  const ev = currentEval();
+  if (!d || !ev) {
+    showToast('No hay evaluación activa para enviar.', 'warning');
+    return;
+  }
+  const realStudents = (d.students || []).filter(s => s && !s._sep && (s.name || '').trim());
+  if (!realStudents.length) {
+    showToast('No hay alumnos registrados en este curso.', 'warning');
+    return;
+  }
+
+  let emptyCount = 0;
+  const students = realStudents.map(st => {
+    const raw = getStudentNote(st, ev, d);
+    const hasNum = raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw));
+    const score = hasNum ? Math.min(20, Math.max(0, Math.round(Number(raw)))) : 0;
+    const wasEmpty = !hasNum;
+    if (wasEmpty) emptyCount++;
+    return { name: st.name.trim(), score, wasEmpty };
+  });
+
+  const payload = {
+    courseName: state.activeCourse.parentName || '',
+    subCourse: state.activeCourse.subName || '',
+    evalName: ev.name || '',
+    sentAt: Date.now(),
+    students
+  };
+
+  let settled = false;
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('message', onAck);
+    showToast('No se detectó la extensión de Cibertec.\nActívala en brave://extensions (carpeta extension-cibertec) y recarga esta página.', 'warning', 6000);
+  }, 900);
+
+  function onAck(event) {
+    if (event.source !== window || !event.data || event.data.type !== 'EGEORGE_NOTAS_PLUGIN_ACK') return;
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    window.removeEventListener('message', onAck);
+    if (!event.data.ok) {
+      showToast('Error del plugin: ' + (event.data.error || 'No se pudo guardar el lote.'), 'error', 5000);
+      return;
+    }
+    showToast(`${students.length} notas enviadas al plugin (${payload.subCourse} · ${payload.evalName}, ${emptyCount} sin nota → 0).`, 'success', 4800);
+  }
+
+  window.addEventListener('message', onAck);
+  window.postMessage({ type: 'EGEORGE_NOTAS_SEND_TO_PLUGIN', payload }, '*');
+}
 
 async function copyAttendeesToClipboard() {
   if (!state.activeCourse) {
