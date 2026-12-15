@@ -2578,3 +2578,306 @@
     gap: 8px;
     flex-wrap: wrap;
   }
+
+  /* ── PESTAÑA ESTILOS Y FONDO (SIN CONTENEDORES, SEPARADA POR LÍNEAS) ── */
+  .app-section {
+    padding: 18px 2px;
+    border-top: 1px solid rgba(128, 128, 128, 0.14);
+  }
+  .app-section:first-child {
+    border-top: none;
+    padding-top: 4px;
+  }
+  .app-section:last-child {
+    padding-bottom: 6px;
+  }
+  .app-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .app-section-title {
+    margin: 0 0 3px 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .app-section-desc {
+    margin: 0;
+    font-size: 12px;
+    opacity: 0.72;
+    line-height: 1.4;
+  }
+  .app-status-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.14);
+    color: inherit;
+    white-space: nowrap;
+  }
+  .app-subsection { margin-bottom: 16px; }
+  .app-subsection:last-child { margin-bottom: 0; }
+  .app-sublabel {
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.72;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .app-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #config-tab-appearance input[type="text"] {
+    flex: 1 1 190px;
+    min-width: 160px;
+    height: 36px !important;
+    padding: 0 12px !important;
+    margin: 0 !important;
+    border-radius: 9px !important;
+    border: 1px solid rgba(128, 128, 128, 0.24) !important;
+    background: rgba(128, 128, 128, 0.06) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 12.5px !important;
+    outline: none !important;
+  }
+  #config-tab-appearance input[type="text"]:focus {
+    border-color: var(--accent, #2563eb) !important;
+  }
+  #config-tab-appearance input[type="checkbox"] {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    accent-color: var(--accent, #2563eb);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  #config-tab-appearance input[type="color"] {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 2px !important;
+    margin: 0 !important;
+    border-radius: 8px !important;
+    border: 1px solid rgba(128, 128, 128, 0.26) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  #config-tab-appearance input[type="range"] {
+    width: 100% !important;
+    height: 5px !important;
+    padding: 0 !important;
+    margin: 2px 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    accent-color: var(--accent, #2563eb);
+    cursor: pointer;
+  }
+  .app-font-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+    gap: 8px;
+  }
+  #config-tab-appearance button.app-font-chip {
+    border: 1px solid rgba(128, 128, 128, 0.2) !important;
+    background: rgba(128, 128, 128, 0.06) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    border-radius: 10px;
+    padding: 9px 11px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    text-align: left;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  #config-tab-appearance button.app-font-chip:hover {
+    background: rgba(128, 128, 128, 0.11) !important;
+    border-color: var(--accent, #2563eb) !important;
+  }
+  #config-tab-appearance button.app-font-chip.active {
+    border-color: var(--accent, #2563eb) !important;
+    background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent) !important;
+  }
+  .app-font-chip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .app-font-chip-name { font-size: 13px; font-weight: 700; }
+  #config-tab-appearance button.app-font-chip.active .app-font-chip-name { color: var(--accent, #2563eb); }
+  .app-font-chip-desc {
+    font-size: 10.5px;
+    opacity: 0.65;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #config-tab-appearance .app-btn,
+  #config-tab-appearance label.app-btn {
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 9px;
+    border: 1px solid rgba(128, 128, 128, 0.22) !important;
+    background: rgba(128, 128, 128, 0.11) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  #config-tab-appearance .app-btn:hover,
+  #config-tab-appearance label.app-btn:hover {
+    background: rgba(128, 128, 128, 0.18) !important;
+  }
+  #config-tab-appearance button.app-btn-primary {
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 9px;
+    border: none !important;
+    background: var(--accent, #2563eb) !important;
+    box-shadow: none !important;
+    color: #fff !important;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  #config-tab-appearance button.app-btn-primary:hover { filter: brightness(1.08); }
+  #config-tab-appearance button.app-btn-danger {
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 9px;
+    border: 1px solid rgba(239, 68, 68, 0.28) !important;
+    background: rgba(239, 68, 68, 0.09) !important;
+    box-shadow: none !important;
+    color: #ef4444 !important;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  #config-tab-appearance button.app-btn-danger:hover {
+    background: rgba(239, 68, 68, 0.16) !important;
+  }
+  .app-favicon-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid rgba(128, 128, 128, 0.24);
+    background: rgba(128, 128, 128, 0.07);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  #config-tab-appearance button.app-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid rgba(128, 128, 128, 0.28) !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    cursor: pointer;
+    transition: transform .12s ease;
+  }
+  #config-tab-appearance button.app-swatch:hover { transform: scale(1.08); }
+  .app-seg-group {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: rgba(128, 128, 128, 0.1);
+  }
+  #config-tab-appearance button.app-seg-btn {
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    box-shadow: none !important;
+    cursor: pointer;
+  }
+  #config-tab-appearance button.app-angle-btn {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid rgba(128, 128, 128, 0.2) !important;
+    background: rgba(128, 128, 128, 0.07) !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    cursor: pointer;
+  }
+  #config-tab-appearance button.app-angle-btn:hover {
+    background: rgba(128, 128, 128, 0.15) !important;
+  }
+  #config-tab-appearance button.app-grad-preset {
+    flex: 1 1 105px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: none !important;
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  }
+  .app-grad-preview {
+    flex: 1 1 180px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid rgba(128, 128, 128, 0.26);
+    background: linear-gradient(135deg, #1e1b4b 0%, #090c15 100%);
+    transition: background .15s ease;
+  }
+  .app-check-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.86;
+    cursor: pointer;
+    user-select: none;
+  }

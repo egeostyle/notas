@@ -6294,26 +6294,19 @@ function renderFontUI() {
 
   if (!container) return;
 
+  container.className = 'app-font-grid';
   container.innerHTML = RECOMMENDED_FONTS.map(f => {
     const isCur = (currentFont === f.name) || (currentFont === 'default' && f.name === 'Inter') || (!state.activeFont && !localStorage.getItem('egeorge_active_font') && f.name === 'Inter');
     return `
-      <div onclick="applySystemFont('${f.name}')" style="
-        border: 1.5px solid ${isCur ? '#2563eb' : 'rgba(128,128,128,0.22)'};
-        background: ${isCur ? 'rgba(37,99,235,0.08)' : 'rgba(128,128,128,0.04)'};
-        border-radius: 10px; padding: 8px 10px; cursor: pointer;
-        display: flex; flex-direction: column; gap: 2px; transition: all .15s;
-        box-shadow: ${isCur ? '0 3px 10px rgba(37,99,235,0.18)' : 'none'};
-      ">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <strong style="font-size: 13px; font-family: '${f.name}', sans-serif; color: ${isCur ? '#2563eb' : 'inherit'};">
+      <button type="button" class="app-font-chip ${isCur ? 'active' : ''}" onclick="applySystemFont('${f.name}')">
+        <div class="app-font-chip-head">
+          <strong class="app-font-chip-name" style="font-family: '${f.name}', sans-serif;">
             ${f.name}
           </strong>
-          ${isCur ? '<i class="fa-solid fa-check" style="font-size: 11px; color: #2563eb;"></i>' : ''}
+          ${isCur ? '<i class="fa-solid fa-check" style="font-size: 11px; color: var(--accent, #2563eb);"></i>' : ''}
         </div>
-        <span style="font-size: 10.5px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-          ${f.desc}
-        </span>
-      </div>
+        <span class="app-font-chip-desc">${f.desc}</span>
+      </button>
     `;
   }).join('');
 }
@@ -6348,6 +6341,7 @@ function switchConfigTab(tab) {
     renderThemeCards();
     renderCustomBgUI();
     renderFontUI();
+    renderFaviconUI();
   } else {
     if (actionsTab) actionsTab.style.display = 'block';
     if (appearanceTab) appearanceTab.style.display = 'none';
@@ -6506,11 +6500,16 @@ function renderFaviconUI() {
   const currentFav = state.faviconUrl || localStorage.getItem('egeorge_favicon_data') || localStorage.getItem('egeorge_favicon');
 
   if (previewImg && previewEmpty) {
+    previewImg.onerror = () => {
+      previewImg.style.display = 'none';
+      previewEmpty.style.display = 'flex';
+    };
     if (currentFav) {
       previewImg.src = currentFav;
       previewImg.style.display = 'block';
       previewEmpty.style.display = 'none';
     } else {
+      previewImg.removeAttribute('src');
       previewImg.style.display = 'none';
       previewEmpty.style.display = 'flex';
     }
