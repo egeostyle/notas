@@ -549,17 +549,17 @@ function renderBackupSlotsUI() {
     const courses = s.coursesCount !== undefined ? s.coursesCount : (s.state?.courses || []).length;
 
     const div = document.createElement('div');
-    div.style.cssText = 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;';
+    div.className = 'backup-slot-item';
     div.innerHTML = `
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-          ${item.label} · <span style="font-weight:400;color:#64748b;font-size:11px">${dateStr}</span>
+      <div class="backup-slot-info">
+        <div class="backup-slot-title">
+          ${item.label} · <span class="backup-slot-date">${dateStr}</span>
         </div>
-        <div style="font-size:11px;color:#475569">
+        <div class="backup-slot-meta">
           ${courses} cursos · ${students} alumnos · <b>${scores} notas</b>
         </div>
       </div>
-      <button style="background:#10b981;color:#fff;border:none;border-radius:5px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;flex-shrink:0;">
+      <button type="button" class="backup-slot-btn">
         Restaurar
       </button>
     `;
@@ -3717,7 +3717,7 @@ function saveCurrentFieldsToActive() {
 function saveConfettiConfig() {
   saveCurrentFieldsToActive();
   const cfg = getActiveConfetti();
-  document.getElementById('btn-confetti')?.classList.toggle('disabled', !cfg.enabled);
+  document.getElementById('btn-confetti-card')?.classList.toggle('disabled', !cfg.enabled);
   closeConfettiModal();
 }
 
@@ -4892,7 +4892,7 @@ function cleanTransientCloneNodes(cloneRoot) {
   if (!cloneRoot || !cloneRoot.querySelector) return;
   ['#github-modal-overlay', '#restore-modal-overlay', '#metrics-modal-overlay',
    '#gsheet-modal-overlay', '#group-notes-modal-overlay', '#delete-criteria-modal-overlay',
-   '#delete-eval-modal-overlay', '#config-modal-overlay',
+   '#delete-eval-modal-overlay', '#config-modal-overlay', '#db-modal-overlay',
    '#presentation-timer-panel', '#app-confirm-modal-overlay'
   ].forEach(sel => {
     const el = cloneRoot.querySelector(sel);
@@ -4960,9 +4960,10 @@ function serializeCurrentHTML(targetDoc = document){
 }
 
 // ── DATABASE ───────────────────────────────────────────────────────────────────
-function openDBModal(){
+function openDBModal(initialTab = 'local'){
   const m=document.getElementById('db-modal-overlay');
   if(m) {
+    switchBackupTab(initialTab);
     m.classList.add('show');
     if (typeof renderBackupSlotsUI === 'function') renderBackupSlotsUI();
   }
@@ -4970,6 +4971,28 @@ function openDBModal(){
 function closeDBModal(){
   const m=document.getElementById('db-modal-overlay');
   if(m) m.classList.remove('show');
+}
+function switchBackupTab(tab) {
+  const isCloud = tab === 'cloud';
+  const localPanel = document.getElementById('backup-tab-local');
+  const cloudPanel = document.getElementById('backup-tab-cloud');
+  const btnLocal = document.getElementById('backup-tab-btn-local');
+  const btnCloud = document.getElementById('backup-tab-btn-cloud');
+  if (localPanel) localPanel.style.display = isCloud ? 'none' : 'block';
+  if (cloudPanel) cloudPanel.style.display = isCloud ? 'block' : 'none';
+  if (btnLocal) btnLocal.classList.toggle('active', !isCloud);
+  if (btnCloud) btnCloud.classList.toggle('active', isCloud);
+  if (isCloud) {
+    const savedWebhook = state.gsheetWebhookUrl || localStorage.getItem('gsheet_webhook_url') || '';
+    const webhookInp = document.getElementById('gsheet-webhook-url');
+    if (webhookInp && savedWebhook) webhookInp.value = savedWebhook;
+    const savedSheet = state.gsheetSheetUrl || localStorage.getItem('gsheet_sheet_url') || '';
+    const sheetInp = document.getElementById('gsheet-sheet-url');
+    if (sheetInp && savedSheet) sheetInp.value = savedSheet;
+    const autoToggle = document.getElementById('gsheet-autosync-toggle');
+    if (autoToggle) autoToggle.checked = state.gsheetAutoSync !== false;
+    updateGSheetAutoSyncUI();
+  }
 }
 
 function dateTimeStamp(){
@@ -5193,20 +5216,19 @@ async function ghSync(){
     if (cloneRecBanner) cloneRecBanner.style.display = 'none';
     const cloneMetricsModal = docClone.querySelector('#metrics-modal-overlay');
     if (cloneMetricsModal) cloneMetricsModal.classList.remove('show');
-    const cloneGSheetModal = docClone.querySelector('#gsheet-modal-overlay');
-    if (cloneGSheetModal) {
-      cloneGSheetModal.classList.remove('show');
-      const cloneGsStatus = cloneGSheetModal.querySelector('#gsheet-status');
+    const cloneCloudModal = docClone.querySelector('#backup-tab-cloud') || docClone.querySelector('#db-modal-overlay');
+    if (cloneCloudModal) {
+      const cloneGsStatus = cloneCloudModal.querySelector('#gsheet-status');
       if (cloneGsStatus) { cloneGsStatus.style.display = 'none'; cloneGsStatus.innerHTML = ''; }
-      const cloneGsSyncBtn = cloneGSheetModal.querySelector('#btn-gsheet-sync');
+      const cloneGsSyncBtn = cloneCloudModal.querySelector('#btn-gsheet-sync');
       if (cloneGsSyncBtn) { cloneGsSyncBtn.disabled = false; cloneGsSyncBtn.textContent = 'Sincronizar Todos los Cursos'; }
-      const cloneGsTestBtn = cloneGSheetModal.querySelector('#btn-gsheet-test');
+      const cloneGsTestBtn = cloneCloudModal.querySelector('#btn-gsheet-test');
       if (cloneGsTestBtn) { cloneGsTestBtn.disabled = false; cloneGsTestBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Probar'; }
-      const cloneWebhookInp = cloneGSheetModal.querySelector('#gsheet-webhook-url');
+      const cloneWebhookInp = cloneCloudModal.querySelector('#gsheet-webhook-url');
       if (cloneWebhookInp && state.gsheetWebhookUrl) {
         cloneWebhookInp.setAttribute('value', state.gsheetWebhookUrl);
       }
-      const cloneSheetInp = cloneGSheetModal.querySelector('#gsheet-sheet-url');
+      const cloneSheetInp = cloneCloudModal.querySelector('#gsheet-sheet-url');
       if (cloneSheetInp && state.gsheetSheetUrl) {
         cloneSheetInp.setAttribute('value', state.gsheetSheetUrl);
       }
@@ -5503,26 +5525,13 @@ let gsheetAutoSyncTimer = null;
 let lastGSheetSyncTime = null;
 
 function openGSheetModal() {
-  const savedWebhook = state.gsheetWebhookUrl || localStorage.getItem('gsheet_webhook_url') || '';
-  const webhookInp = document.getElementById('gsheet-webhook-url');
-  if (webhookInp && savedWebhook) webhookInp.value = savedWebhook;
-
-  const savedSheet = state.gsheetSheetUrl || localStorage.getItem('gsheet_sheet_url') || '';
-  const sheetInp = document.getElementById('gsheet-sheet-url');
-  if (sheetInp && savedSheet) sheetInp.value = savedSheet;
-
-  const autoToggle = document.getElementById('gsheet-autosync-toggle');
-  if (autoToggle) autoToggle.checked = state.gsheetAutoSync !== false;
-
-  updateGSheetAutoSyncUI();
-
   const statusDiv = document.getElementById('gsheet-status');
   if (statusDiv) { statusDiv.style.display = 'none'; statusDiv.innerHTML = ''; }
-  document.getElementById('gsheet-modal-overlay')?.classList.add('show');
+  openDBModal('cloud');
 }
 
 function closeGSheetModal() {
-  document.getElementById('gsheet-modal-overlay')?.classList.remove('show');
+  closeDBModal();
 }
 
 function toggleGSheetCodeHelp() {
@@ -6388,23 +6397,24 @@ function renderThemeCards() {
   const nameLabel = document.getElementById('theme-active-name');
   if (nameLabel) nameLabel.textContent = currentInfo.name;
 
+  container.className = 'theme-cards-grid';
   container.innerHTML = THEMES_INFO.map(t => {
     const isCurrent = t.key === currentKey;
-    const badgeHtml = isCurrent ? '<span style="font-size: 9.5px; background: #10b981; color: #fff; font-weight: 800; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px;">EN USO</span>' : '';
+    const badgeHtml = isCurrent ? '<span class="theme-card-active-pill">EN USO</span>' : '';
 
-    return '<div class="theme-card-box ' + (isCurrent ? 'active-theme' : '') + '" style="border: 2px solid ' + (isCurrent ? '#2563eb' : 'rgba(128,128,128,0.2)') + '; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; background: #ffffff; box-shadow: ' + (isCurrent ? '0 6px 20px rgba(37,99,235,0.22)' : '0 2px 8px rgba(0,0,0,0.06)') + '; transition: all 0.2s;">' +
-      '<div style="height: 52px; background: ' + t.gradient + '; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: ' + t.textColor + '; position: relative;">' +
-        '<span style="font-size: 20px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35));">' + (t.iconHtml || t.icon) + '</span>' +
-        '<span style="font-size: 10px; font-weight: 800; background: rgba(0,0,0,0.35); color: #fff; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px;">' + t.badge + '</span>' +
+    return `<div class="theme-card-box ${isCurrent ? 'active-theme' : ''}">` +
+      `<div class="theme-card-banner" style="background: ${t.gradient}; color: ${t.textColor};">` +
+        `<span class="theme-card-icon">${t.iconHtml || t.icon}</span>` +
+        `<span class="theme-card-type-pill">${t.badge}</span>` +
       '</div>' +
-      '<div style="padding: 12px; flex: 1; display: flex; flex-direction: column;">' +
-        '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">' +
-          '<strong style="font-size: 13.5px; color: #1e293b; font-weight: 700;">' + t.name + '</strong>' +
+      '<div class="theme-card-body">' +
+        '<div class="theme-card-title-row">' +
+          `<strong class="theme-card-title">${t.name}</strong>` +
           badgeHtml +
         '</div>' +
-        '<p style="font-size: 11.5px; color: #64748b; margin: 0 0 12px 0; line-height: 1.4; flex: 1;">' + t.desc + '</p>' +
+        `<p class="theme-card-desc">${t.desc}</p>` +
         '<div style="margin-top: auto;">' +
-          '<button onclick="applyTheme(\'' + t.key + '\')" style="width: 100%; padding: 7px 12px; font-size: 12px; font-weight: 700; border-radius: 7px; border: none; background: ' + (isCurrent ? '#10b981' : '#1e293b') + '; color: #fff; cursor: pointer; transition: all .15s; box-shadow: 0 2px 6px rgba(0,0,0,0.1);">' +
+          `<button type="button" onclick="applyTheme('${t.key}')" class="theme-card-btn ${isCurrent ? 'current' : ''}">` +
             (isCurrent ? '✓ En uso' : 'Aplicar Estilo') +
           '</button>' +
         '</div>' +
@@ -6828,20 +6838,38 @@ document.addEventListener('DOMContentLoaded', function(){
   const metricsOverlay = document.getElementById('metrics-modal-overlay');
   if(metricsOverlay) metricsOverlay.addEventListener('click',e=>{ if(e.target===metricsOverlay) closeMetricsModal(); });
 
-  // MODAL GOOGLE SHEETS
-  const gsheetOverlay = document.getElementById('gsheet-modal-overlay');
-  if(gsheetOverlay) gsheetOverlay.addEventListener('click',e=>{ if(e.target===gsheetOverlay) closeGSheetModal(); });
   setupGSheetAutoSync();
 
   // MODAL CONFIGURACIÓN
   const configOverlay = document.getElementById('config-modal-overlay');
   if (configOverlay) configOverlay.addEventListener('click', e => { if (e.target === configOverlay) closeConfigModal(); });
 
-  // Escape key handler
+  // Cierre universal con Escape para modales secundarios activos
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      const cfgModal = document.getElementById('config-modal-overlay');
-      if (cfgModal && cfgModal.classList.contains('show')) closeConfigModal();
+    if (e.key !== 'Escape') return;
+    const confirmOv = document.getElementById('app-confirm-modal-overlay');
+    if (confirmOv && confirmOv.classList.contains('show')) return;
+    const modalClosers = [
+      ['delete-eval-modal-overlay', closeDeleteEvalModal],
+      ['delete-criteria-modal-overlay', closeDeleteCriteriaModal],
+      ['delete-modal-overlay', closeDeleteModal],
+      ['delegate-modal-overlay', () => document.getElementById('delegate-modal-overlay')?.classList.remove('show')],
+      ['sync-modal-overlay', cancelSyncChange],
+      ['import-modal-overlay', closeImportModal],
+      ['consolidado-modal-overlay', closeConsolidadoModal],
+      ['calc-modal-overlay', closeCalcModal],
+      ['metrics-modal-overlay', closeMetricsModal],
+      ['db-modal-overlay', closeDBModal],
+      ['github-modal-overlay', closeGithubModal],
+      ['confetti-modal-overlay', closeConfettiModal],
+      ['config-modal-overlay', closeConfigModal]
+    ];
+    for (const [id, fn] of modalClosers) {
+      const el = document.getElementById(id);
+      if (el && el.classList.contains('show')) {
+        if (typeof fn === 'function') fn();
+        break;
+      }
     }
   });
 
