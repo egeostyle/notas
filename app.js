@@ -3128,38 +3128,53 @@ document.getElementById('delete-modal-overlay').addEventListener('click',e=>{if(
 // ── COPIAR CRITERIOS / ENVIAR NOTAS AL PLUGIN CIBERTEC ────────────────────────
 
 function sendGradesToPlugin() {
-  if (!state.activeCourse) {
-    showToast('Selecciona un curso primero.', 'warning');
-    return;
-  }
-  const d = ensureData(state.activeCourse.subId);
-  const ev = currentEval();
-  if (!d || !ev) {
-    showToast('No hay evaluación activa para enviar.', 'warning');
-    return;
-  }
-  const realStudents = (d.students || []).filter(s => s && !s._sep && (s.name || '').trim());
-  if (!realStudents.length) {
-    showToast('No hay alumnos registrados en este curso.', 'warning');
+  const courses = Array.isArray(state.courses) ? state.courses : [];
+  if (!courses.length) {
+    showToast('No hay cursos registrados para enviar.', 'warning');
     return;
   }
 
-  let emptyCount = 0;
-  const students = realStudents.map(st => {
-    const raw = getStudentNote(st, ev, d);
-    const hasNum = raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw));
-    const score = hasNum ? Math.min(20, Math.max(0, Math.round(Number(raw)))) : 0;
-    const wasEmpty = !hasNum;
-    if (wasEmpty) emptyCount++;
-    return { name: st.name.trim(), score, wasEmpty };
+  const sections = {};
+  let sectionCount = 0;
+  let totalStudents = 0;
+
+  courses.forEach(group => {
+    (group.sub || []).forEach(sub => {
+      const code = String(sub.name || '').trim();
+      if (!code) return;
+      const d = ensureData(sub.id);
+      const realStudents = (d.students || []).filter(s => s && !s._sep && (s.name || '').trim());
+      const evals = (d.evals || []).map(ev => ({
+        name: ev.name || 'Eval',
+        students: realStudents.map(st => {
+          const raw = getStudentNote(st, ev, d);
+          const hasNum = raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw));
+          const score = hasNum ? Math.min(20, Math.max(0, Math.round(Number(raw)))) : 0;
+          return { name: st.name.trim(), score, wasEmpty: !hasNum };
+        })
+      }));
+      sections[code.toUpperCase()] = {
+        courseName: group.name || '',
+        subCourse: code,
+        evals
+      };
+      sectionCount++;
+      totalStudents += realStudents.length;
+    });
   });
 
+  if (!sectionCount) {
+    showToast('No hay aulas configuradas para enviar.', 'warning');
+    return;
+  }
+
+  const activeEv = currentEval();
   const payload = {
-    courseName: state.activeCourse.parentName || '',
-    subCourse: state.activeCourse.subName || '',
-    evalName: ev.name || '',
+    version: 2,
+    activeSubCourse: state.activeCourse?.subName || '',
+    activeEvalName: activeEv?.name || '',
     sentAt: Date.now(),
-    students
+    sections
   };
 
   let settled = false;
@@ -3180,7 +3195,7 @@ function sendGradesToPlugin() {
       showToast('Error del plugin: ' + (event.data.error || 'No se pudo guardar el lote.'), 'error', 5000);
       return;
     }
-    showToast(`${students.length} notas enviadas al plugin (${payload.subCourse} · ${payload.evalName}, ${emptyCount} sin nota → 0).`, 'success', 4800);
+    showToast(`${sectionCount} aulas (${totalStudents} alumnos) sincronizadas con el plugin de Cibertec.`, 'success', 4800);
   }
 
   window.addEventListener('message', onAck);
