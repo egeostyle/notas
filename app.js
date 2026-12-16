@@ -901,6 +901,7 @@ function selectCourse(gi,si){
   const g=state.courses[gi],s=g.sub[si];
   state.activeCourse={parentId:g.id,subId:s.id,parentName:g.name,subName:s.name};
   state.activeGroup='all'; state.editMode=false;
+  if (typeof exitTimerGroupCastIfActive === 'function') exitTimerGroupCastIfActive();
   const d=ensureData(s.id);
   state.criteriaGroup=getGroups(s.id)[0]||'1';
   renderSidebar(); renderCourseView();
@@ -917,6 +918,8 @@ function selectCourse(gi,si){
 function showNoCourse(){
   document.getElementById('no-course-msg').style.display='';
   document.getElementById('course-view').style.display='none';
+  if (typeof exitTimerGroupCastIfActive === 'function') exitTimerGroupCastIfActive();
+  else if (typeof updateTimerGroupCastButtons === 'function') updateTimerGroupCastButtons();
 }
 
 // ── COURSE VIEW ───────────────────────────────────────────────────────────────
@@ -969,6 +972,7 @@ function renderEvalTabs(){
 }
 
 function switchEval(idx){
+  if (typeof exitTimerGroupCastIfActive === 'function') exitTimerGroupCastIfActive();
   const d=ensureData(state.activeCourse.subId);
   d.activeEvalIdx=idx;
   state.criteriaGroup=getGroups(state.activeCourse.subId)[0]||'1';
@@ -976,6 +980,7 @@ function switchEval(idx){
   renderStudentTable();
   renderCriteriaTable();
   renderGroupSelects();
+  if (typeof updateTimerGroupCastButtons === 'function') updateTimerGroupCastButtons();
 }
 
 function getSiblingSubIds(subId) {
@@ -1264,6 +1269,7 @@ function renderGroupTabs(){
     btn.textContent=label; 
     
     btn.onclick=()=>{
+      if (typeof exitTimerGroupCastIfActive === 'function') exitTimerGroupCastIfActive();
       state.activeGroup=val;
       // Sincronización automática: Si no es "Todos", forzamos el criterio a coincidir
       if(val !== 'all') {
@@ -1274,6 +1280,7 @@ function renderGroupTabs(){
       renderStudentTable();
       renderGroupSelects(); // Refresca el selector (para bloquearlo o desbloquearlo)
       renderCriteriaTable(); // Refresca las notas del criterio
+      if (typeof updateTimerGroupCastButtons === 'function') updateTimerGroupCastButtons();
     };
     
     tabs.appendChild(btn);
@@ -1281,6 +1288,7 @@ function renderGroupTabs(){
   
   mk('Todos','all'); 
   groups.forEach(g=>mk(g,g));
+  if (typeof updateTimerGroupCastButtons === 'function') updateTimerGroupCastButtons();
 }
 
 // ── STUDENT TABLE + DRAG ──────────────────────────────────────────────────────
@@ -1474,7 +1482,10 @@ function renderStudentTable(){
       student.absent = !isAbsent;
       delete student.warned;
       markUnsavedChanges(); 
-      renderStudentTable(); 
+      renderStudentTable();
+      if (presentationTimer.casting && presentationTimer.castGroupMode) {
+        broadcastTimerState({ debounce: true });
+      }
     };
 
     const infoBtn=document.createElement('button');
@@ -2271,6 +2282,12 @@ const presentationTimer = {
   castSeq: 0,
   castHostId: 'h_' + Math.random().toString(36).slice(2, 10),
   castMqttDebounceTimer: null,
+  castGroupMode: false,
+  castGroupId: null,
+  castAlarmId: 0,
+  castCelebrationId: 0,
+  castCelebrationAt: 0,
+  castCelebrationConfig: null,
   castCode: '',
   castNote: '',
   castNoteId: 0,
@@ -2680,6 +2697,146 @@ function refreshCastStatusUI() {
   }
 }
 
+function buildProjectedGroupSnapshot() {
+  if (!presentationTimer.castGroupMode || !presentationTimer.castGroupId || !state.activeCourse) return null;
+  const d = ensureData(state.activeCourse.subId);
+  const ev = d && d.evals ? d.evals[d.activeEvalIdx] : null;
+  if (!d || !ev) return null;
+  const grp = String(presentationTimer.castGroupId);
+  const members = (d.students || [])
+    .filter(s => s && !s._sep && String(getStudentGroup(s)) === grp)
+    .map(s => ({
+      name: (s.name || '').trim(),
+      absent: Boolean(s.absent || s.warned),
+      delegate: d.delegateId === s.id
+    }));
+  const scores = (ev.groupScores && ev.groupScores[grp]) ? ev.groupScores[grp] : {};
+  const criteria = (ev.criteria || []).map((c, idx) => ({
+    name: (c.name || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim(),
+    score: (scores[idx] !== undefined && scores[idx] !== null && scores[idx] !== '') ? Number(scores[idx]) : null
+  }));
+  const finalNote = (scores.__final !== undefined && scores.__final !== null) ? Number(scores.__final) : null;
+  const courseName = [state.activeCourse.parentName, state.activeCourse.subName].filter(Boolean).join(' · ');
+  return {
+    courseName,
+    evalName: ev.name || '',
+    group: grp,
+    members,
+    criteria,
+    finalNote
+  };
+}
+
+function updateTimerGroupCastButtons() {
+  const btns = [
+    document.getElementById('pt-cast-group-btn'),
+    document.getElementById('pt-mini-group-btn')
+  ].filter(Boolean);
+  if (!btns.length) return;
+
+  const isGroupMode = !!(presentationTimer.castGroupMode && presentationTimer.castGroupId);
+  const hasCourse = !!state.activeCourse;
+  const grp = state.activeGroup;
+  const hasSpecificGroup = hasCourse && grp && grp !== 'all';
+
+  btns.forEach(btn => {
+    if (isGroupMode) {
+      btn.disabled = false;
+      btn.classList.add('active');
+      btn.innerHTML = `<i class="fa-solid fa-clock"></i><span>Volver al reloj (Grupo ${escapeGroupNoteHtml(String(presentationTimer.castGroupId))})</span>`;
+      btn.title = 'Salir de vista de grupo y volver al reloj';
+    } else if (!hasCourse) {
+      btn.disabled = true;
+      btn.classList.remove('active');
+      btn.innerHTML = '<i class="fa-solid fa-users-viewfinder"></i><span>Selecciona un curso</span>';
+      btn.title = 'Selecciona un curso primero';
+    } else if (!hasSpecificGroup) {
+      btn.disabled = true;
+      btn.classList.remove('active');
+      btn.innerHTML = '<i class="fa-solid fa-users-viewfinder"></i><span>Elige un grupo para mostrar</span>';
+      btn.title = 'Cambia a una pestaña de grupo para proyectarlo';
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('active');
+      btn.innerHTML = `<i class="fa-solid fa-users-viewfinder"></i><span>Mostrar Grupo ${escapeGroupNoteHtml(String(grp))}</span>`;
+      btn.title = `Congela el tiempo y proyecta integrantes y criterios del Grupo ${grp}`;
+    }
+  });
+}
+
+function exitTimerGroupCastIfActive() {
+  const wasActive = !!presentationTimer.castGroupMode;
+  presentationTimer.castGroupMode = false;
+  presentationTimer.castGroupId = null;
+  updateTimerGroupCastButtons();
+  if (wasActive && presentationTimer.casting) {
+    broadcastTimerState();
+  }
+}
+
+function toggleTimerGroupCast() {
+  if (presentationTimer.castGroupMode) {
+    exitTimerGroupCastIfActive();
+    return;
+  }
+  if (!state.activeCourse || !state.activeGroup || state.activeGroup === 'all') {
+    showToast('Selecciona la pestaña de un grupo primero.', 'warning');
+    updateTimerGroupCastButtons();
+    return;
+  }
+  if (presentationTimer.running) {
+    syncPresentationTimerMs();
+    clearInterval(presentationTimer.intervalId);
+    presentationTimer.intervalId = null;
+    presentationTimer.running = false;
+    updateTimerUI();
+  }
+  presentationTimer.castGroupMode = true;
+  presentationTimer.castGroupId = String(state.activeGroup);
+  updateTimerGroupCastButtons();
+  if (!presentationTimer.casting) {
+    toggleTimerBroadcast(true);
+  } else {
+    broadcastTimerState();
+  }
+}
+
+function showTimerExtraMinutePrompt() {
+  const el = document.getElementById('pt-extra-min-toast');
+  if (el) el.classList.add('show');
+}
+
+function dismissTimerExtraMinutePrompt() {
+  const el = document.getElementById('pt-extra-min-toast');
+  if (el) el.classList.remove('show');
+}
+
+function acceptTimerExtraMinute() {
+  dismissTimerExtraMinutePrompt();
+  if (presentationTimer.intervalId) {
+    clearInterval(presentationTimer.intervalId);
+    presentationTimer.intervalId = null;
+  }
+  presentationTimer.mode = 'countdown';
+  document.getElementById('pt-mode-countdown')?.classList.add('active');
+  document.getElementById('pt-mode-stopwatch')?.classList.remove('active');
+  const opts = document.getElementById('pt-countdown-options');
+  const plusBtn = document.getElementById('pt-plus-btn');
+  if (opts) opts.style.display = 'flex';
+  if (plusBtn) plusBtn.style.display = 'inline-flex';
+  presentationTimer.remainingMs = 60000;
+  presentationTimer.seconds = 60;
+  presentationTimer.running = true;
+  presentationTimer.lastTickAt = Date.now();
+  updateTimerUI();
+  broadcastTimerState();
+  presentationTimer.intervalId = setInterval(() => {
+    if (syncPresentationTimerMs()) {
+      updateTimerUI();
+    }
+  }, 100);
+}
+
 function buildTimerCastPayload() {
   if (presentationTimer.running) syncPresentationTimerMs();
   const exactMs = Math.max(0, Math.round(
@@ -2688,6 +2845,11 @@ function buildTimerCastPayload() {
       : (presentationTimer.seconds * 1000)
   ));
   presentationTimer.castSeq += 1;
+  const hasFreshCelebration = !!(
+    presentationTimer.castCelebrationId &&
+    presentationTimer.castCelebrationConfig &&
+    (Date.now() - (presentationTimer.castCelebrationAt || 0)) < 5000
+  );
   return JSON.stringify({
     type: 'state',
     hostId: presentationTimer.castHostId,
@@ -2698,9 +2860,16 @@ function buildTimerCastPayload() {
     presetSeconds: presentationTimer.presetSeconds,
     running: presentationTimer.running,
     sentAt: Date.now(),
+    soundEnabled: !!presentationTimer.soundEnabled,
+    soundType: presentationTimer.soundType || 'alarm',
+    volume: presentationTimer.volume || 1.0,
+    alarmId: presentationTimer.castAlarmId || 0,
     note: presentationTimer.castNote || '',
     noteId: presentationTimer.castNoteId || 0,
-    noteShake: !!presentationTimer.castNoteShake
+    noteShake: !!presentationTimer.castNoteShake,
+    groupView: buildProjectedGroupSnapshot(),
+    celebrationId: hasFreshCelebration ? presentationTimer.castCelebrationId : 0,
+    celebrationConfig: hasFreshCelebration ? presentationTimer.castCelebrationConfig : null
   });
 }
 
@@ -2719,8 +2888,10 @@ function syncPresentationTimerMs() {
       presentationTimer.running = false;
       presentationTimer.seconds = 0;
       presentationTimer.remainingMs = 0;
+      presentationTimer.castAlarmId = Date.now();
       playTimerChime();
       broadcastTimerState();
+      showTimerExtraMinutePrompt();
     }
   } else {
     presentationTimer.remainingMs += delta;
@@ -2946,9 +3117,12 @@ function toggleTimerBroadcast(forceState) {
   if (next) {
     startTimerCastSession();
   } else {
+    presentationTimer.castGroupMode = false;
+    presentationTimer.castGroupId = null;
     stopTimerCastSession();
     updateCastStatusUI('idle', 'Desconectado');
   }
+  updateTimerGroupCastButtons();
 }
 
 function syncTimerMsgInputs(val) {
@@ -3304,10 +3478,14 @@ function togglePresentationTimer(forceState) {
   if (!panel) return;
   const willShow = typeof forceState === 'boolean' ? forceState : !panel.classList.contains('show');
   panel.classList.toggle('show', willShow);
-  if (willShow) updateTimerUI();
+  if (willShow) {
+    updateTimerUI();
+    updateTimerGroupCastButtons();
+  }
 }
 
 function setTimerMode(mode) {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.running) startPauseTimer();
   presentationTimer.mode = mode;
   document.getElementById('pt-mode-countdown')?.classList.toggle('active', mode === 'countdown');
@@ -3323,6 +3501,7 @@ function setTimerMode(mode) {
 }
 
 function setTimerPreset(minutes) {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.running) startPauseTimer();
   presentationTimer.mode = 'countdown';
   presentationTimer.presetSeconds = minutes * 60;
@@ -3340,6 +3519,7 @@ function setTimerPreset(minutes) {
 }
 
 function applyCustomTimerInput() {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.running) startPauseTimer();
   const minInp = document.getElementById('pt-custom-min');
   const secInp = document.getElementById('pt-custom-sec');
@@ -3358,6 +3538,7 @@ function applyCustomTimerInput() {
 }
 
 function startPauseTimer() {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.running) {
     syncPresentationTimerMs();
     clearInterval(presentationTimer.intervalId);
@@ -3385,6 +3566,7 @@ function startPauseTimer() {
 }
 
 function resetTimer() {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.intervalId) {
     clearInterval(presentationTimer.intervalId);
     presentationTimer.intervalId = null;
@@ -3397,6 +3579,7 @@ function resetTimer() {
 }
 
 function addTimerMinute() {
+  dismissTimerExtraMinutePrompt();
   if (presentationTimer.mode !== 'countdown') return;
   if (presentationTimer.running) syncPresentationTimerMs();
   presentationTimer.remainingMs = Math.max(0, (presentationTimer.remainingMs || 0) + 60000);
@@ -3958,6 +4141,10 @@ function renderCriteriaTable(){
   const selGroup = document.getElementById('criteria-group-select').value;
   if(selGroup) state.criteriaGroup = selGroup;
 
+  const isAllTab = state.activeGroup === 'all';
+  const criteriaCard = document.getElementById('criteria-card');
+  if (criteriaCard) criteriaCard.classList.toggle('criteria-locked-all', isAllTab);
+
   const subId=state.activeCourse.subId;
   const d=ensureData(subId);
   const ev=d.evals[d.activeEvalIdx];
@@ -3975,17 +4162,31 @@ function renderCriteriaTable(){
   }
 
   ev.criteria.forEach((crit,idx)=>{
-    // Lee correctamente el puntaje del grupo activo actual
-    const val = ev.groupScores[grp][idx] ?? '';
+    // En "Todos" no se muestran/ingresan puntajes; se desbloquean al entrar a un grupo
+    const val = isAllTab ? '' : (ev.groupScores[grp][idx] ?? '');
     const tr=document.createElement('tr');
+    const scoreDisabledAttr = isAllTab
+      ? 'disabled title="Selecciona la pestaña de un grupo para ingresar notas"'
+      : '';
+    const scoreClass = isAllTab ? 'criteria-score-input locked-all-tab' : 'criteria-score-input';
     tr.innerHTML=`<td class="td-criteria-name"><div class="criteria-name-row"><span class="criteria-name-text" title="Doble clic para renombrar">${escapeGroupNoteHtml(crit.name)}</span><button type="button" class="btn-del-criteria" onclick="deleteCriteria(${idx})" title="Eliminar criterio">×</button></div></td>
-      <td class="td-criteria-score"><input class="criteria-score-input" type="number" min="0" value="${val}" data-idx="${idx}" placeholder="—"/></td>`;
+      <td class="td-criteria-score"><input class="${scoreClass}" type="number" min="0" value="${val}" data-idx="${idx}" placeholder="—" ${scoreDisabledAttr}/></td>`;
     const nameSpan = tr.querySelector('.criteria-name-text');
     if (nameSpan) {
       nameSpan.addEventListener('dblclick', () => startEditCriteriaName(idx, nameSpan));
     }
     tbody.appendChild(tr);
   });
+
+  if (isAllTab) {
+    const finalBadge = document.getElementById('final-note-badge');
+    if (finalBadge) {
+      finalBadge.textContent = '—';
+      finalBadge.className = 'note-badge gray';
+    }
+    updateGroupNotesBadge();
+    return;
+  }
 
   tbody.querySelectorAll('.criteria-score-input').forEach(inp=>{
     inp.addEventListener('focus',()=>{
@@ -3995,6 +4196,7 @@ function renderCriteriaTable(){
       inp._undoPushed=false;
     });
     inp.addEventListener('input',()=>{
+      if (state.activeGroup === 'all') return;
       const idx=Number(inp.dataset.idx);
       const v=inp.value===''?null:Math.max(0,Number(inp.value));
       if(!inp._undoPushed){
@@ -4018,6 +4220,9 @@ function renderCriteriaTable(){
       markUnsavedChanges();
       updateFinalNote(ev,grp);
       applyGroupNote(d,ev,grp);
+      if (presentationTimer.casting && presentationTimer.castGroupMode && String(presentationTimer.castGroupId) === String(grp)) {
+        broadcastTimerState({ debounce: true });
+      }
     });
     inp.addEventListener('blur',()=>{
       inp._undoPushed=false;
@@ -4078,6 +4283,9 @@ function performGradingUndo() {
     if (state.activeCourse && state.activeCourse.subId === entry.subId) {
       renderCriteriaTable();
       renderStudentTable();
+      if (presentationTimer.casting && presentationTimer.castGroupMode) {
+        broadcastTimerState({ debounce: true });
+      }
     }
     showGradingUndoToast(`Deshecho: ${entry.label}`);
     return true;
@@ -4174,6 +4382,9 @@ function startEditCriteriaName(idx, spanEl){
       markUnsavedChanges();
     }
     renderCriteriaTable();
+    if (presentationTimer.casting && presentationTimer.castGroupMode) {
+      broadcastTimerState({ debounce: true });
+    }
   };
 
   inp.addEventListener('keydown', e => {
@@ -4207,6 +4418,9 @@ function addCriteria(){
   document.getElementById('new-criteria-name').value='';
   markUnsavedChanges();
   renderCriteriaTable();
+  if (presentationTimer.casting && presentationTimer.castGroupMode) {
+    broadcastTimerState({ debounce: true });
+  }
 }
 let pendingDeleteCriteriaIdx = null;
 function deleteCriteria(idx){
@@ -4273,6 +4487,9 @@ function confirmDeleteCriteria(){
     markUnsavedChanges();
     renderCriteriaTable();
     renderStudentTable();
+    if (presentationTimer.casting && presentationTimer.castGroupMode) {
+      broadcastTimerState({ debounce: true });
+    }
   }
   closeDeleteCriteriaModal();
 }
@@ -4450,6 +4667,22 @@ function updateFinalNote(ev, grp){
 }
 
 function triggerPerfectScoreAnimation(config) {
+  if (presentationTimer.casting && config && config.enabled) {
+    const celebId = Date.now();
+    presentationTimer.castCelebrationId = celebId;
+    presentationTimer.castCelebrationAt = celebId;
+    presentationTimer.castCelebrationConfig = {
+      duration: config.duration || 5,
+      audioPath: config.audioPath || '',
+      resources: (config.resources || []).filter(r => r && r.trim() !== ''),
+      resourceSize: config.resourceSize || 1.0,
+      numberSize: config.numberSize || 1.0,
+      bgColor: config.bgColor || '#000000',
+      bgOpacity: config.bgOpacity ?? 50
+    };
+    broadcastTimerState();
+  }
+
   const durationMs = (config.duration || 5) * 1000;
   const animationEnd = Date.now() + durationMs;
 

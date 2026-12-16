@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -261,6 +262,255 @@
       top: -9999px;
       left: -9999px;
     }
+
+    /* ── VISTA DE PROYECCIÓN DE GRUPO + CRITERIOS EN VIVO ── */
+    body.group-view #clock-stage {
+      display: none !important;
+    }
+    #group-stage {
+      display: none;
+      width: 100%;
+      height: 100vh;
+      padding: clamp(18px, 3vw, 34px) clamp(20px, 3.5vw, 44px) 78px;
+      gap: clamp(18px, 2.8vw, 40px);
+      grid-template-columns: minmax(270px, 0.92fr) minmax(330px, 1.25fr);
+      align-items: stretch;
+    }
+    body.group-view #group-stage {
+      display: grid;
+    }
+    @media (max-width: 780px) {
+      body.group-view {
+        overflow-y: auto;
+      }
+      #group-stage {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 100vh;
+      }
+    }
+
+    .gv-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      gap: 16px;
+    }
+    .gv-clock-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+    }
+    #gv-clock {
+      font-size: clamp(46px, 6.8vw, 88px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: #ffffff;
+    }
+    #gv-clock.warning { color: #f59e0b; }
+    #gv-clock.finished { color: #ef4444; }
+    .gv-clock-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      text-align: right;
+      min-width: 0;
+    }
+    .gv-frozen-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .gv-course-meta {
+      font-size: 13px;
+      font-weight: 700;
+      color: #cbd5e1;
+      word-break: break-word;
+    }
+
+    .gv-panel-card {
+      flex: 1;
+      min-height: 0;
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+    }
+    .gv-panel-hdr {
+      padding: 14px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: clamp(16px, 1.8vw, 22px);
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .gv-panel-sub {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    .gv-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .gv-member-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: clamp(14px, 1.45vw, 19px);
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+    .gv-member-row.absent {
+      opacity: 0.48;
+      text-decoration: line-through;
+    }
+    .gv-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .gv-tag.delegate {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+    }
+    .gv-tag.absent {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+
+    .gv-crit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .gv-crit-name {
+      font-size: clamp(14px, 1.55vw, 20px);
+      font-weight: 600;
+      color: #f8fafc;
+      line-height: 1.3;
+      min-width: 0;
+      word-break: break-word;
+    }
+    .gv-crit-score {
+      min-width: 56px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      text-align: center;
+      font-size: clamp(17px, 2vw, 24px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      background: rgba(255, 255, 255, 0.09);
+      color: #94a3b8;
+      flex-shrink: 0;
+      transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+    }
+    .gv-crit-score.has-val {
+      background: rgba(59, 130, 246, 0.24);
+      color: #93c5fd;
+    }
+
+    .gv-final-bar {
+      padding: 16px 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .gv-final-label {
+      font-size: clamp(18px, 2vw, 25px);
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .gv-final-score {
+      min-width: 82px;
+      padding: 8px 18px;
+      border-radius: 14px;
+      text-align: center;
+      font-size: clamp(28px, 3.6vw, 46px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      background: rgba(255, 255, 255, 0.1);
+      color: #94a3b8;
+    }
+    .gv-final-score.green {
+      background: rgba(16, 185, 129, 0.22);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .gv-final-score.red {
+      background: rgba(239, 68, 68, 0.22);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .gv-final-score.perfect {
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(16, 185, 129, 0.32));
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.25);
+    }
+
+    /* ── CELEBRACIÓN DE 20 EN PROYECTOR ── */
+    .falling-element {
+      position: fixed;
+      top: -80px;
+      z-index: 99999;
+      pointer-events: none;
+      animation: fallDown 3.8s linear forwards;
+    }
+    .falling-number {
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+    }
+    @keyframes fallDown {
+      0% { transform: translateY(-60px) rotate(0deg); opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translateY(calc(100vh + 100px)) rotate(360deg); opacity: 0; }
+    }
   </style>
 </head>
 <body>
@@ -277,6 +527,38 @@
       </div>
     </div>
   </main>
+
+  <section id="group-stage" aria-live="polite">
+    <div class="gv-col" id="gv-left">
+      <div class="gv-clock-card">
+        <div id="gv-clock">05:00</div>
+        <div class="gv-clock-meta">
+          <span class="gv-frozen-badge"><i class="fa-solid fa-snowflake"></i> Tiempo congelado</span>
+          <span id="gv-meta" class="gv-course-meta"></span>
+        </div>
+      </div>
+      <div class="gv-panel-card" id="gv-members-card">
+        <div class="gv-panel-hdr">
+          <span id="gv-group-title">Grupo</span>
+          <span id="gv-members-count" class="gv-panel-sub"></span>
+        </div>
+        <div id="gv-members" class="gv-list"></div>
+      </div>
+    </div>
+    <div class="gv-col" id="gv-right">
+      <div class="gv-panel-card" id="gv-criteria-card">
+        <div class="gv-panel-hdr">
+          <span>Criterios de evaluación</span>
+          <span id="gv-eval-tag" class="gv-panel-sub"></span>
+        </div>
+        <div id="gv-criteria-list" class="gv-list"></div>
+        <div class="gv-final-bar">
+          <span class="gv-final-label">Nota Final</span>
+          <span id="gv-final-score" class="gv-final-score">—</span>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <div id="control-bar">
     <div id="status-pill" class="status-pill">
@@ -322,9 +604,13 @@
       presetSeconds: 300,
       running: false,
       sentAt: Date.now(),
+      soundEnabled: true,
+      soundType: 'alarm',
+      volume: 1.0,
       note: '',
       noteId: 0,
-      noteShake: false
+      noteShake: false,
+      groupView: null
     };
 
     const viewerId = 'v_' + Math.random().toString(36).slice(2, 10);
@@ -345,6 +631,305 @@
     let videoPipActive = false;
     let wakeLockSentinel = null;
     let lastAnimatedNoteId = 0;
+    let lastAlarmId = 0;
+    let lastAlarmPlayedAt = 0;
+    let lastCelebrationId = 0;
+    let prevTickSeconds = null;
+    let viewerAudioCtx = null;
+
+    function unlockViewerAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!viewerAudioCtx) viewerAudioCtx = new AudioCtx();
+        if (viewerAudioCtx.state === 'suspended') viewerAudioCtx.resume().catch(() => {});
+        return viewerAudioCtx;
+      } catch (_) {
+        return null;
+      }
+    }
+    ['pointerdown', 'keydown'].forEach(evtName => {
+      document.addEventListener(evtName, unlockViewerAudio, { passive: true });
+    });
+
+    function playViewerAlarm(soundType = 'alarm', volume = 1.0) {
+      const nowMs = Date.now();
+      if (nowMs - lastAlarmPlayedAt < 3000) return;
+      lastAlarmPlayedAt = nowMs;
+      try {
+        const ctx = unlockViewerAudio();
+        if (!ctx) return;
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-14, ctx.currentTime);
+        compressor.knee.setValueAtTime(12, ctx.currentTime);
+        compressor.ratio.setValueAtTime(6, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+        compressor.release.setValueAtTime(0.15, ctx.currentTime);
+
+        const masterGain = ctx.createGain();
+        const vol = Math.min(1, Math.max(0.1, Number(volume) || 1.0));
+        masterGain.gain.setValueAtTime(vol, ctx.currentTime);
+        masterGain.connect(compressor);
+        compressor.connect(ctx.destination);
+
+        const now = ctx.currentTime;
+        const type = soundType || 'alarm';
+
+        if (type === 'alarm') {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2800, now);
+          filter.connect(masterGain);
+          [0, 0.58, 1.16].forEach(groupDelay => {
+            [0, 0.20].forEach((burstOffset, i) => {
+              const t = now + groupDelay + burstOffset;
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'square';
+              osc.frequency.setValueAtTime(i === 0 ? 1046 : 1396, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.exponentialRampToValueAtTime(0.95, t + 0.015);
+              gain.gain.setValueAtTime(0.95, t + 0.13);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.175);
+              osc.connect(gain);
+              gain.connect(filter);
+              osc.start(t);
+              osc.stop(t + 0.185);
+            });
+          });
+        } else if (type === 'bell') {
+          [0, 0.72].forEach(strikeDelay => {
+            const t = now + strikeDelay;
+            [
+              { freq: 1046.5, wave: 'triangle', peak: 0.85, dur: 0.85 },
+              { freq: 2093.0, wave: 'sine', peak: 0.45, dur: 0.65 },
+              { freq: 3136.0, wave: 'sine', peak: 0.25, dur: 0.45 }
+            ].forEach(part => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = part.wave;
+              osc.frequency.setValueAtTime(part.freq, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.exponentialRampToValueAtTime(part.peak, t + 0.01);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + part.dur);
+              osc.connect(gain);
+              gain.connect(masterGain);
+              osc.start(t);
+              osc.stop(t + part.dur + 0.02);
+            });
+          });
+        } else if (type === 'buzzer') {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1800, now);
+          filter.connect(masterGain);
+          [0, 0.62].forEach(blastDelay => {
+            const t = now + blastDelay;
+            [440, 554.37].forEach(freq => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(freq, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.exponentialRampToValueAtTime(0.85, t + 0.02);
+              gain.gain.setValueAtTime(0.85, t + 0.40);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+              osc.connect(gain);
+              gain.connect(filter);
+              osc.start(t);
+              osc.stop(t + 0.46);
+            });
+          });
+        } else {
+          [0, 0.24, 0.48].forEach((delay, idx) => {
+            const t = now + delay;
+            const baseFreq = idx === 2 ? 1046.5 : 880;
+            ['triangle', 'sine'].forEach((wave, wIdx) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = wave;
+              osc.frequency.setValueAtTime(wIdx === 1 ? baseFreq * 2 : baseFreq, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.exponentialRampToValueAtTime(wIdx === 0 ? 0.65 : 0.25, t + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+              osc.connect(gain);
+              gain.connect(masterGain);
+              osc.start(t);
+              osc.stop(t + 0.3);
+            });
+          });
+        }
+      } catch (_) {}
+    }
+
+    function createRemoteFallingItem(type, content, config) {
+      const el = document.createElement('div');
+      el.className = 'falling-element';
+      el.style.left = Math.random() * window.innerWidth + 'px';
+
+      if (type === 'text') {
+        el.className += ' falling-number';
+        const baseSize = 26 + Math.random() * 22;
+        el.style.fontSize = (baseSize * (config.numberSize || 1.0)) + 'px';
+        el.textContent = content;
+      } else {
+        const isVideo = /\.(webm|mp4)$/i.test(content);
+        const media = document.createElement(isVideo ? 'video' : 'img');
+        media.src = content;
+        const finalSize = 48 * (config.resourceSize || 1.0);
+        media.style.width = finalSize + 'px';
+        media.style.height = finalSize + 'px';
+        if (isVideo) {
+          media.autoplay = true;
+          media.loop = true;
+          media.muted = true;
+          media.playsInline = true;
+        }
+        el.appendChild(media);
+      }
+
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function triggerRemoteCelebration(config) {
+      if (!config) return;
+      const durationMs = (config.duration || 5) * 1000;
+      const animationEnd = Date.now() + durationMs;
+
+      const backdrop = document.createElement('div');
+      backdrop.style.cssText = `position:fixed; inset:0; z-index:99998; pointer-events:none; background:${config.bgColor || '#000'}; opacity:0; transition:opacity 0.5s;`;
+      document.body.appendChild(backdrop);
+      backdrop.getBoundingClientRect();
+      backdrop.style.opacity = (config.bgOpacity ?? 50) / 100;
+      setTimeout(() => {
+        backdrop.style.opacity = '0';
+        setTimeout(() => backdrop.remove(), 500);
+      }, durationMs);
+
+      if (config.audioPath) {
+        const audio = new Audio(config.audioPath);
+        audio.play().catch(() => {});
+      }
+
+      const confInterval = setInterval(() => {
+        const timeLeft = animationEnd - Date.now();
+        if (timeLeft <= 0) return clearInterval(confInterval);
+        if (typeof confetti === 'function') {
+          confetti({
+            particleCount: 50 * (timeLeft / durationMs),
+            spread: 360,
+            startVelocity: 30,
+            origin: { x: Math.random(), y: Math.random() - 0.2 }
+          });
+        }
+      }, 250);
+
+      const validRes = Array.isArray(config.resources) ? config.resources.filter(r => r && r.trim() !== '') : [];
+      const itemInterval = setInterval(() => {
+        if (Date.now() > animationEnd) return clearInterval(itemInterval);
+        if (validRes.length > 0 && Math.random() > 0.4) {
+          const src = validRes[Math.floor(Math.random() * validRes.length)];
+          createRemoteFallingItem('media', src, config);
+        } else {
+          createRemoteFallingItem('text', '20', config);
+        }
+      }, 250);
+    }
+
+    function renderGroupStage(gv) {
+      const hasGroup = !!(gv && gv.group);
+      document.body.classList.toggle('group-view', hasGroup);
+      if (!hasGroup) return;
+
+      const metaEl = document.getElementById('gv-meta');
+      const titleEl = document.getElementById('gv-group-title');
+      const evalTagEl = document.getElementById('gv-eval-tag');
+      const membersCountEl = document.getElementById('gv-members-count');
+      const membersEl = document.getElementById('gv-members');
+      const critEl = document.getElementById('gv-criteria-list');
+      const finalEl = document.getElementById('gv-final-score');
+
+      if (metaEl) metaEl.textContent = gv.courseName || '';
+      if (titleEl) titleEl.textContent = `Grupo ${gv.group}`;
+      if (evalTagEl) evalTagEl.textContent = gv.evalName ? `Evaluación: ${gv.evalName}` : '';
+
+      const members = Array.isArray(gv.members) ? gv.members : [];
+      if (membersCountEl) membersCountEl.textContent = `${members.length} ${members.length === 1 ? 'integrante' : 'integrantes'}`;
+
+      if (membersEl) {
+        membersEl.innerHTML = '';
+        if (!members.length) {
+          const empty = document.createElement('div');
+          empty.className = 'gv-member-row';
+          empty.style.opacity = '0.6';
+          empty.textContent = 'Sin integrantes asignados a este grupo.';
+          membersEl.appendChild(empty);
+        } else {
+          members.forEach(m => {
+            const row = document.createElement('div');
+            row.className = 'gv-member-row' + (m.absent ? ' absent' : '');
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = m.name || '';
+            row.appendChild(nameSpan);
+            if (m.absent) {
+              const tag = document.createElement('span');
+              tag.className = 'gv-tag absent';
+              tag.textContent = 'Ausente';
+              row.appendChild(tag);
+            } else if (m.delegate) {
+              const tag = document.createElement('span');
+              tag.className = 'gv-tag delegate';
+              tag.textContent = 'Delegado';
+              row.appendChild(tag);
+            }
+            membersEl.appendChild(row);
+          });
+        }
+      }
+
+      const criteria = Array.isArray(gv.criteria) ? gv.criteria : [];
+      if (critEl) {
+        critEl.innerHTML = '';
+        if (!criteria.length) {
+          const emptyC = document.createElement('div');
+          emptyC.className = 'gv-crit-row';
+          emptyC.style.opacity = '0.6';
+          emptyC.textContent = 'Sin criterios registrados.';
+          critEl.appendChild(emptyC);
+        } else {
+          criteria.forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'gv-crit-row';
+            const nameEl = document.createElement('span');
+            nameEl.className = 'gv-crit-name';
+            nameEl.textContent = c.name || '';
+            const hasScore = c.score !== null && c.score !== undefined && !isNaN(Number(c.score));
+            const scoreEl = document.createElement('span');
+            scoreEl.className = 'gv-crit-score' + (hasScore ? ' has-val' : '');
+            scoreEl.textContent = hasScore ? String(c.score) : '—';
+            row.appendChild(nameEl);
+            row.appendChild(scoreEl);
+            critEl.appendChild(row);
+          });
+        }
+      }
+
+      if (finalEl) {
+        const fn = gv.finalNote;
+        const hasFinal = fn !== null && fn !== undefined && !isNaN(Number(fn));
+        finalEl.textContent = hasFinal ? String(fn) : '—';
+        finalEl.className = 'gv-final-score' + (
+          !hasFinal
+            ? ''
+            : Number(fn) === 20
+              ? ' perfect'
+              : Number(fn) >= 13
+                ? ' green'
+                : ' red'
+        );
+      }
+    }
 
     function createTimerMqttPool({ clientPrefix, topics, onMessage, onStatusChange }) {
       const enc = new TextEncoder();
@@ -713,9 +1298,24 @@
         el.classList.toggle('warning', phase === 'warning');
         el.classList.toggle('finished', phase === 'finished');
       }
+      const gvClock = document.getElementById('gv-clock');
+      if (gvClock) {
+        if (gvClock.textContent !== formatted) gvClock.textContent = formatted;
+        gvClock.classList.toggle('warning', phase === 'warning');
+        gvClock.classList.toggle('finished', phase === 'finished');
+      }
       document.title = formatted + ' — Contómetro';
       document.body.classList.toggle('state-warning', phase === 'warning');
       document.body.classList.toggle('state-finished', phase === 'finished');
+
+      if (timerState.mode === 'countdown' && timerState.running && prevTickSeconds !== null && prevTickSeconds > 0 && liveSec === 0) {
+        timerState.running = false;
+        timerState.remainingMs = 0;
+        if (timerState.soundEnabled !== false) {
+          playViewerAlarm(timerState.soundType, timerState.volume);
+        }
+      }
+      prevTickSeconds = timerState.mode === 'countdown' ? liveSec : null;
 
       if (docPipClockEl && docPipWindow && !docPipWindow.closed) {
         docPipClockEl.textContent = formatted;
@@ -808,6 +1408,10 @@
         timerState.presetSeconds = typeof inner.presetSeconds === 'number' ? inner.presetSeconds : 300;
         timerState.running = !!inner.running;
         timerState.sentAt = typeof inner.sentAt === 'number' ? inner.sentAt : Date.now();
+        if (typeof inner.soundEnabled === 'boolean') timerState.soundEnabled = inner.soundEnabled;
+        if (inner.soundType) timerState.soundType = inner.soundType;
+        if (typeof inner.volume === 'number' && !isNaN(inner.volume)) timerState.volume = inner.volume;
+        timerState.groupView = (inner.groupView && typeof inner.groupView === 'object') ? inner.groupView : null;
 
         const now = Date.now();
         const isP2P = !!(opts && opts.isP2P);
@@ -819,6 +1423,7 @@
         } else {
           timerState.anchorAt = typeof inner.sentAt === 'number' ? inner.sentAt : now;
         }
+        prevTickSeconds = getLiveSeconds();
 
         if (typeof inner.note === 'string') {
           timerState.note = inner.note.trim();
@@ -830,8 +1435,22 @@
 
         setStatus('connected', (p2pOpen ? 'P2P directo' : 'En vivo') + ' · Sala ' + currentRoom);
         document.body.classList.add('hide-bar');
+        renderGroupStage(timerState.groupView);
         renderClockTick();
         renderProjectorNote(isNewNote);
+
+        if (inner.alarmId && inner.alarmId !== lastAlarmId) {
+          lastAlarmId = inner.alarmId;
+          if (isLive && timerState.soundEnabled !== false) {
+            playViewerAlarm(timerState.soundType, timerState.volume);
+          }
+        }
+        if (inner.celebrationId && inner.celebrationId !== lastCelebrationId && inner.celebrationConfig) {
+          lastCelebrationId = inner.celebrationId;
+          if (isLive) {
+            triggerRemoteCelebration(inner.celebrationConfig);
+          }
+        }
       } catch (_) {}
     }
 
