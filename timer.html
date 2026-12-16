@@ -301,7 +301,18 @@
 
   <script>
     const VIEWER_STORAGE_KEY = 'egeorge_timer_viewer_code';
-    const NTFY_PREFIX = 'egeorge_notas_timer_';
+    const TIMER_MQTT_PREFIX = 'egeorge/notas/timer/';
+    const TIMER_MQTT_BROKERS = [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://mqtt.eclipseprojects.io:443/mqtt'
+    ];
+    const TIMER_MQTT_FALLBACK_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+    const TIMER_RTC_CONFIG = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
 
     const timerState = {
       mode: 'countdown',
@@ -316,13 +327,313 @@
       noteShake: false
     };
 
+    const viewerId = 'v_' + Math.random().toString(36).slice(2, 10);
     let currentRoom = '';
-    let eventSource = null;
+    let viewerPool = null;
+    let rtcPc = null;
+    let rtcDc = null;
+    let p2pOpen = false;
+    let hasReceivedState = false;
+    let lastHostId = '';
+    let lastSeq = 0;
+    const seenSignals = new Set();
+    let helloRetryTimer = null;
+    let connectFailTimer = null;
+    let p2pHealTimer = null;
     let docPipWindow = null;
     let docPipClockEl = null;
     let videoPipActive = false;
     let wakeLockSentinel = null;
     let lastAnimatedNoteId = 0;
+
+    function createTimerMqttPool({ clientPrefix, topics, onMessage, onStatusChange }) {
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+      const sockets = new Map();
+      let nextPktId = 1;
+      let closed = false;
+      let fallbackTimer = null;
+      let fallbackStarted = false;
+
+      function encodeRemLen(len) {
+        const out = [];
+        let x = len;
+        do {
+          let b = x % 128;
+          x = Math.floor(x / 128);
+          if (x > 0) b |= 128;
+          out.push(b);
+        } while (x > 0);
+        return out;
+      }
+
+      function encodeStr(str) {
+        const utf8 = enc.encode(String(str || ''));
+        const out = new Uint8Array(2 + utf8.length);
+        out[0] = (utf8.length >> 8) & 0xff;
+        out[1] = utf8.length & 0xff;
+        out.set(utf8, 2);
+        return out;
+      }
+
+      function buildConnectPacket(clientId) {
+        const cid = encodeStr(clientId);
+        const vh = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x2d];
+        const remLen = encodeRemLen(vh.length + cid.length);
+        const pkt = new Uint8Array(1 + remLen.length + vh.length + cid.length);
+        let o = 0;
+        pkt[o++] = 0x10;
+        pkt.set(remLen, o); o += remLen.length;
+        pkt.set(vh, o); o += vh.length;
+        pkt.set(cid, o);
+        return pkt;
+      }
+
+      function buildSubscribePacket(topicList) {
+        const pktId = nextPktId++ & 0xffff || 1;
+        const parts = [];
+        let total = 2;
+        topicList.forEach(t => {
+          const s = encodeStr(t);
+          parts.push(s);
+          total += s.length + 1;
+        });
+        const remLen = encodeRemLen(total);
+        const pkt = new Uint8Array(1 + remLen.length + total);
+        let o = 0;
+        pkt[o++] = 0x82;
+        pkt.set(remLen, o); o += remLen.length;
+        pkt[o++] = (pktId >> 8) & 0xff;
+        pkt[o++] = pktId & 0xff;
+        parts.forEach(s => {
+          pkt.set(s, o); o += s.length;
+          pkt[o++] = 0x00;
+        });
+        return pkt;
+      }
+
+      function buildPublishPacket(topic, payloadStr, retain) {
+        const t = encodeStr(topic);
+        const body = enc.encode(String(payloadStr || ''));
+        const remLen = encodeRemLen(t.length + body.length);
+        const pkt = new Uint8Array(1 + remLen.length + t.length + body.length);
+        let o = 0;
+        pkt[o++] = retain ? 0x31 : 0x30;
+        pkt.set(remLen, o); o += remLen.length;
+        pkt.set(t, o); o += t.length;
+        pkt.set(body, o);
+        return pkt;
+      }
+
+      function getReadyCount() {
+        let n = 0;
+        sockets.forEach(st => {
+          if (st.ready && st.ws && st.ws.readyState === WebSocket.OPEN) n++;
+        });
+        return n;
+      }
+
+      function connectBroker(url, idx) {
+        if (closed || sockets.has(url)) return;
+        const stateObj = {
+          url,
+          ws: null,
+          ready: false,
+          rxBuf: new Uint8Array(0),
+          pingTimer: null,
+          retryTimer: null,
+          backoff: 1500
+        };
+        sockets.set(url, stateObj);
+
+        const openSocket = () => {
+          if (closed) return;
+          stateObj.ready = false;
+          stateObj.rxBuf = new Uint8Array(0);
+          let ws;
+          try {
+            ws = new WebSocket(url, 'mqtt');
+            ws.binaryType = 'arraybuffer';
+          } catch (_) {
+            scheduleReconnect();
+            return;
+          }
+          stateObj.ws = ws;
+
+          const handlePacket = (hdr, body) => {
+            const type = (hdr >> 4) & 0x0f;
+            if (type === 2) {
+              if (body.length >= 2 && body[1] === 0) {
+                stateObj.ready = true;
+                stateObj.backoff = 1500;
+                if (topics && topics.length) {
+                  try { ws.send(buildSubscribePacket(topics)); } catch (_) {}
+                }
+                if (stateObj.pingTimer) clearInterval(stateObj.pingTimer);
+                stateObj.pingTimer = setInterval(() => {
+                  if (!closed && ws.readyState === WebSocket.OPEN) {
+                    try { ws.send(new Uint8Array([0xc0, 0x00])); } catch (_) {}
+                  }
+                }, 25000);
+                if (onStatusChange) onStatusChange(getReadyCount(), url);
+              } else {
+                try { ws.close(); } catch (_) {}
+              }
+            } else if (type === 3) {
+              if (body.length < 2) return;
+              const tLen = (body[0] << 8) | body[1];
+              if (2 + tLen > body.length) return;
+              const topic = dec.decode(body.subarray(2, 2 + tLen));
+              let pos = 2 + tLen;
+              const qos = (hdr >> 1) & 0x03;
+              if (qos > 0) {
+                if (pos + 2 > body.length) return;
+                const pid1 = body[pos];
+                const pid2 = body[pos + 1];
+                pos += 2;
+                if (qos === 1 && ws.readyState === WebSocket.OPEN) {
+                  try { ws.send(new Uint8Array([0x40, 0x02, pid1, pid2])); } catch (_) {}
+                }
+              }
+              const payload = dec.decode(body.subarray(pos));
+              const isRetained = (hdr & 0x01) === 1;
+              if (onMessage) onMessage(topic, payload, isRetained);
+            }
+          };
+
+          const scheduleReconnect = () => {
+            if (stateObj.pingTimer) {
+              clearInterval(stateObj.pingTimer);
+              stateObj.pingTimer = null;
+            }
+            const wasReady = stateObj.ready;
+            stateObj.ready = false;
+            if (wasReady && onStatusChange) onStatusChange(getReadyCount(), url);
+            if (closed || stateObj.retryTimer) return;
+            const delay = stateObj.backoff;
+            stateObj.backoff = Math.min(10000, Math.round(stateObj.backoff * 1.6));
+            stateObj.retryTimer = setTimeout(() => {
+              stateObj.retryTimer = null;
+              openSocket();
+            }, delay);
+          };
+
+          ws.onopen = () => {
+            if (closed) { try { ws.close(); } catch (_) {} return; }
+            const cid = `${clientPrefix}_${idx}_${Math.random().toString(36).slice(2, 8)}`.slice(0, 23);
+            try { ws.send(buildConnectPacket(cid)); } catch (_) {}
+          };
+
+          ws.onmessage = ev => {
+            if (closed || !(ev.data instanceof ArrayBuffer)) return;
+            const chunk = new Uint8Array(ev.data);
+            const merged = new Uint8Array(stateObj.rxBuf.length + chunk.length);
+            merged.set(stateObj.rxBuf, 0);
+            merged.set(chunk, stateObj.rxBuf.length);
+            stateObj.rxBuf = merged;
+
+            while (stateObj.rxBuf.length >= 2) {
+              let mul = 1;
+              let remLen = 0;
+              let pos = 1;
+              let incomplete = false;
+              while (true) {
+                if (pos >= stateObj.rxBuf.length) {
+                  incomplete = true;
+                  break;
+                }
+                const b = stateObj.rxBuf[pos++];
+                remLen += (b & 127) * mul;
+                if ((b & 128) === 0) break;
+                mul *= 128;
+                if (pos > 5) {
+                  stateObj.rxBuf = new Uint8Array(0);
+                  incomplete = true;
+                  break;
+                }
+              }
+              if (incomplete || stateObj.rxBuf.length < pos + remLen) break;
+              const hdr = stateObj.rxBuf[0];
+              const body = stateObj.rxBuf.subarray(pos, pos + remLen);
+              stateObj.rxBuf = stateObj.rxBuf.subarray(pos + remLen);
+              handlePacket(hdr, body);
+            }
+          };
+
+          ws.onerror = () => {};
+          ws.onclose = () => scheduleReconnect();
+        };
+
+        openSocket();
+      }
+
+      TIMER_MQTT_BROKERS.forEach((url, idx) => connectBroker(url, idx));
+      fallbackTimer = setTimeout(() => {
+        fallbackTimer = null;
+        if (!closed && !fallbackStarted && getReadyCount() === 0 && TIMER_MQTT_FALLBACK_BROKER) {
+          fallbackStarted = true;
+          connectBroker(TIMER_MQTT_FALLBACK_BROKER, 9);
+        }
+      }, 4500);
+
+      return {
+        publish(topic, payloadStr, retain = false) {
+          if (closed) return 0;
+          const pkt = buildPublishPacket(topic, payloadStr, retain);
+          let sent = 0;
+          sockets.forEach(st => {
+            if (st.ready && st.ws && st.ws.readyState === WebSocket.OPEN) {
+              try {
+                st.ws.send(pkt);
+                sent++;
+              } catch (_) {}
+            }
+          });
+          return sent;
+        },
+        getReadyCount,
+        close() {
+          closed = true;
+          if (fallbackTimer) {
+            clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+          }
+          sockets.forEach(st => {
+            if (st.pingTimer) clearInterval(st.pingTimer);
+            if (st.retryTimer) clearTimeout(st.retryTimer);
+            if (st.ws && st.ws.readyState === WebSocket.OPEN) {
+              try { st.ws.send(new Uint8Array([0xe0, 0x00])); } catch (_) {}
+            }
+            if (st.ws) {
+              try { st.ws.close(); } catch (_) {}
+            }
+          });
+          sockets.clear();
+        }
+      };
+    }
+
+    function waitForIceGathering(pc, timeoutMs = 1500) {
+      return new Promise(resolve => {
+        if (!pc || pc.iceGatheringState === 'complete') {
+          resolve();
+          return;
+        }
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          pc.removeEventListener('icegatheringstatechange', onState);
+          resolve();
+        };
+        const onState = () => {
+          if (pc.iceGatheringState === 'complete') finish();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        pc.addEventListener('icegatheringstatechange', onState);
+      });
+    }
 
     function formatClock(totalSec) {
       const safe = Math.max(0, Math.floor(totalSec));
@@ -474,12 +785,20 @@
       }
     }
 
-    function applyRemotePayload(rawStr, opts = { isLive: true }) {
+    function applyRemotePayload(rawStr, opts = { isLive: true, isP2P: false }) {
       try {
-        const outer = JSON.parse(rawStr);
-        if (outer && outer.event && outer.event !== 'message') return;
-        const inner = (outer && typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
+        const outer = typeof rawStr === 'string' ? JSON.parse(rawStr) : rawStr;
+        if (!outer) return;
+        if (outer.type === 'ping') return;
+        const inner = (typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
         if (!inner || typeof inner.seconds !== 'number') return;
+
+        if (inner.hostId && typeof inner.seq === 'number') {
+          if (inner.hostId === lastHostId && inner.seq <= lastSeq) return;
+          lastHostId = inner.hostId;
+          lastSeq = inner.seq;
+        }
+
         const baseMs = (typeof inner.remainingMs === 'number' && !isNaN(inner.remainingMs))
           ? inner.remainingMs
           : (inner.seconds * 1000);
@@ -489,9 +808,18 @@
         timerState.presetSeconds = typeof inner.presetSeconds === 'number' ? inner.presetSeconds : 300;
         timerState.running = !!inner.running;
         timerState.sentAt = typeof inner.sentAt === 'number' ? inner.sentAt : Date.now();
-        timerState.anchorAt = (opts && opts.isLive === false)
-          ? ((outer && typeof outer.time === 'number') ? (outer.time * 1000) : timerState.sentAt)
-          : (Date.now() - 150);
+
+        const now = Date.now();
+        const isP2P = !!(opts && opts.isP2P);
+        const isLive = !opts || opts.isLive !== false;
+        if (isP2P) {
+          timerState.anchorAt = now - 25;
+        } else if (isLive) {
+          timerState.anchorAt = now - 120;
+        } else {
+          timerState.anchorAt = typeof inner.sentAt === 'number' ? inner.sentAt : now;
+        }
+
         if (typeof inner.note === 'string') {
           timerState.note = inner.note.trim();
           timerState.noteShake = !!inner.noteShake;
@@ -499,11 +827,128 @@
         }
         const isNewNote = !!(timerState.note && timerState.noteId && timerState.noteId !== lastAnimatedNoteId);
         if (isNewNote) lastAnimatedNoteId = timerState.noteId;
-        setStatus('connected', 'Conectado · Sala ' + currentRoom);
+
+        setStatus('connected', (p2pOpen ? 'P2P directo' : 'En vivo') + ' · Sala ' + currentRoom);
         document.body.classList.add('hide-bar');
         renderClockTick();
         renderProjectorNote(isNewNote);
       } catch (_) {}
+    }
+
+    function closeViewerRtc() {
+      p2pOpen = false;
+      if (p2pHealTimer) {
+        clearTimeout(p2pHealTimer);
+        p2pHealTimer = null;
+      }
+      if (rtcDc) {
+        try { rtcDc.close(); } catch (_) {}
+        rtcDc = null;
+      }
+      if (rtcPc) {
+        try { rtcPc.close(); } catch (_) {}
+        rtcPc = null;
+      }
+    }
+
+    function sendViewerHello(code) {
+      if (!viewerPool || !code || code !== currentRoom) return;
+      const signalTopic = TIMER_MQTT_PREFIX + code + '/signal';
+      viewerPool.publish(signalTopic, JSON.stringify({
+        type: 'hello',
+        viewerId,
+        mid: 'h_' + Math.random().toString(36).slice(2, 10)
+      }), false);
+    }
+
+    async function handleViewerSignal(msg, expectedCode) {
+      if (!msg || !msg.type || currentRoom !== expectedCode) return;
+      if (msg.mid) {
+        if (seenSignals.has(msg.mid)) return;
+        seenSignals.add(msg.mid);
+        if (seenSignals.size > 200) {
+          const firstKey = seenSignals.values().next().value;
+          seenSignals.delete(firstKey);
+        }
+      }
+
+      if (msg.type === 'host-ready') {
+        if (!p2pOpen) sendViewerHello(expectedCode);
+        return;
+      }
+
+      if (msg.type === 'offer' && msg.viewerId === viewerId && msg.sdp && typeof RTCPeerConnection !== 'undefined') {
+        closeViewerRtc();
+        let pc;
+        try {
+          pc = new RTCPeerConnection(TIMER_RTC_CONFIG);
+        } catch (_) {
+          return;
+        }
+        rtcPc = pc;
+
+        const handleDisconnect = () => {
+          if (rtcPc !== pc) return;
+          closeViewerRtc();
+          if (currentRoom !== expectedCode) return;
+          const mqttReady = viewerPool && viewerPool.getReadyCount() > 0;
+          if (mqttReady) {
+            setStatus('connected', 'En vivo · Sala ' + expectedCode);
+            p2pHealTimer = setTimeout(() => {
+              p2pHealTimer = null;
+              if (currentRoom === expectedCode && !p2pOpen) sendViewerHello(expectedCode);
+            }, 2200);
+          } else {
+            setStatus('waiting', 'Reconectando · Sala ' + expectedCode);
+          }
+        };
+
+        pc.ondatachannel = ev => {
+          const dc = ev.channel;
+          if (!dc || rtcPc !== pc) return;
+          rtcDc = dc;
+          dc.onopen = () => {
+            if (rtcPc !== pc) return;
+            p2pOpen = true;
+            if (p2pHealTimer) {
+              clearTimeout(p2pHealTimer);
+              p2pHealTimer = null;
+            }
+            setStatus('connected', 'P2P directo · Sala ' + expectedCode);
+          };
+          dc.onmessage = msgEv => {
+            if (msgEv && msgEv.data) {
+              hasReceivedState = true;
+              applyRemotePayload(msgEv.data, { isLive: true, isP2P: true });
+            }
+          };
+          dc.onclose = handleDisconnect;
+          dc.onerror = handleDisconnect;
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          const s = pc.iceConnectionState;
+          if (s === 'failed' || s === 'closed' || s === 'disconnected') handleDisconnect();
+        };
+
+        try {
+          await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp });
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await waitForIceGathering(pc, 1500);
+          if (rtcPc !== pc || currentRoom !== expectedCode || !pc.localDescription || !viewerPool) return;
+          const signalTopic = TIMER_MQTT_PREFIX + expectedCode + '/signal';
+          viewerPool.publish(signalTopic, JSON.stringify({
+            type: 'answer',
+            viewerId,
+            hostId: msg.hostId || '',
+            sdp: pc.localDescription.sdp,
+            mid: 'a_' + Math.random().toString(36).slice(2, 10)
+          }), false);
+        } catch (_) {
+          handleDisconnect();
+        }
+      }
     }
 
     function connectToRoom(rawCode) {
@@ -517,32 +962,74 @@
       if (inp) inp.value = code;
       try { localStorage.setItem(VIEWER_STORAGE_KEY, code); } catch (_) {}
 
-      if (eventSource) {
-        eventSource.close();
-        eventSource = null;
+      if (helloRetryTimer) {
+        clearTimeout(helloRetryTimer);
+        helloRetryTimer = null;
       }
+      if (connectFailTimer) {
+        clearTimeout(connectFailTimer);
+        connectFailTimer = null;
+      }
+      if (viewerPool) {
+        viewerPool.close();
+        viewerPool = null;
+      }
+      closeViewerRtc();
+      seenSignals.clear();
+      hasReceivedState = false;
+      lastHostId = '';
+      lastSeq = 0;
 
       setStatus('waiting', 'Conectando · Sala ' + code);
 
-      const topicUrl = 'https://ntfy.sh/' + NTFY_PREFIX + code;
-      fetch(topicUrl + '/json?poll=1&since=30m')
-        .then(r => r.text())
-        .then(txt => {
-          const lines = txt.trim().split('\n').filter(Boolean);
-          if (lines.length) applyRemotePayload(lines[lines.length - 1], { isLive: false });
-        })
-        .catch(() => {});
+      const signalTopic = TIMER_MQTT_PREFIX + code + '/signal';
+      const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
+      let sentInitialHello = false;
 
-      eventSource = new EventSource(topicUrl + '/sse?since=30m');
-      eventSource.onopen = () => {
-        setStatus('connected', 'Conectado · Sala ' + code);
-      };
-      eventSource.onmessage = ev => {
-        if (ev && ev.data) applyRemotePayload(ev.data, { isLive: true });
-      };
-      eventSource.onerror = () => {
-        setStatus('waiting', 'Reconectando · Sala ' + code);
-      };
+      connectFailTimer = setTimeout(() => {
+        connectFailTimer = null;
+        if (currentRoom === code && !p2pOpen && (!viewerPool || viewerPool.getReadyCount() === 0)) {
+          setStatus('error', 'Sin conexión · Sala ' + code);
+        }
+      }, 8500);
+
+      viewerPool = createTimerMqttPool({
+        clientPrefix: 'eg_v',
+        topics: [signalTopic, stateTopic],
+        onMessage: (topic, payload, isRetained) => {
+          if (currentRoom !== code) return;
+          if (topic === stateTopic) {
+            hasReceivedState = true;
+            applyRemotePayload(payload, { isLive: !isRetained, isP2P: false });
+          } else if (topic === signalTopic) {
+            try {
+              handleViewerSignal(JSON.parse(payload), code);
+            } catch (_) {}
+          }
+        },
+        onStatusChange: readyCount => {
+          if (currentRoom !== code) return;
+          if (readyCount > 0) {
+            if (connectFailTimer) {
+              clearTimeout(connectFailTimer);
+              connectFailTimer = null;
+            }
+            setStatus('connected', (p2pOpen ? 'P2P directo' : 'En vivo') + ' · Sala ' + code);
+            if (!sentInitialHello) {
+              sentInitialHello = true;
+              sendViewerHello(code);
+              helloRetryTimer = setTimeout(() => {
+                helloRetryTimer = null;
+                if (currentRoom === code && !p2pOpen && !hasReceivedState) {
+                  sendViewerHello(code);
+                }
+              }, 4000);
+            }
+          } else if (!p2pOpen) {
+            setStatus('waiting', 'Reconectando · Sala ' + code);
+          }
+        }
+      });
     }
 
     function connectFromInput() {
@@ -725,8 +1212,13 @@
     document.addEventListener('fullscreenchange', syncFullscreenUI);
     document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && (document.fullscreenElement || document.webkitFullscreenElement)) {
-        acquireWakeLock();
+      if (document.visibilityState === 'visible') {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          acquireWakeLock();
+        }
+        if (currentRoom && !p2pOpen) {
+          sendViewerHello(currentRoom);
+        }
       }
     });
 
