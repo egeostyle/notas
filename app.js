@@ -4294,6 +4294,63 @@ function updateFinalNote(ev, grp){
   }
 }
 
+let _celebrationConfetti = null;
+
+function getCelebrationLayer() {
+  let layer = document.getElementById('celebration-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'celebration-layer';
+    document.body.appendChild(layer);
+  }
+  return layer;
+}
+
+function setCelebrationPerfMode(active) {
+  document.body.classList.toggle('celebration-active', active);
+  let perfStyle = document.getElementById('celebration-perf-style');
+  if (active) {
+    if (!perfStyle) {
+      perfStyle = document.createElement('style');
+      perfStyle.id = 'celebration-perf-style';
+      perfStyle.textContent =
+        'html body.celebration-active *, ' +
+        'html body.celebration-active *::before, ' +
+        'html body.celebration-active *::after { ' +
+        'backdrop-filter: none !important; ' +
+        '-webkit-backdrop-filter: none !important; ' +
+        '}';
+    }
+    // Append at end of <head> so it always wins the cascade over #dynamic-theme-style
+    document.head.appendChild(perfStyle);
+  } else if (perfStyle) {
+    perfStyle.remove();
+  }
+}
+
+function getCelebrationConfetti() {
+  if (_celebrationConfetti) return _celebrationConfetti;
+  let canvas = document.getElementById('celebration-confetti-canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'celebration-confetti-canvas';
+    canvas.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:99999;';
+    document.body.appendChild(canvas);
+  }
+  if (typeof confetti === 'function' && typeof confetti.create === 'function') {
+    try {
+      _celebrationConfetti = confetti.create(canvas, { resize: true, useWorker: true });
+      return _celebrationConfetti;
+    } catch (e) {
+      try {
+        _celebrationConfetti = confetti.create(canvas, { resize: true, useWorker: false });
+        return _celebrationConfetti;
+      } catch (_) {}
+    }
+  }
+  return confetti;
+}
+
 function triggerPerfectScoreAnimation(config) {
   if (presentationTimer.casting && config && config.enabled) {
     const celebId = Date.now();
@@ -4315,19 +4372,20 @@ function triggerPerfectScoreAnimation(config) {
   const animationEnd = Date.now() + durationMs;
 
   _activeCelebrations += 1;
-  document.body.classList.add('celebration-active');
+  setCelebrationPerfMode(true);
 
   const backdrop = document.createElement('div');
   backdrop.style.cssText = `position:fixed; inset:0; z-index:99998; pointer-events:none; background:${config.bgColor || '#000'}; opacity:0; transition:opacity 0.5s;`;
   document.body.appendChild(backdrop);
-  backdrop.getBoundingClientRect();
-  backdrop.style.opacity = (config.bgOpacity ?? 50) / 100;
+  requestAnimationFrame(() => {
+    backdrop.style.opacity = (config.bgOpacity ?? 50) / 100;
+  });
   setTimeout(() => {
     backdrop.style.opacity = '0';
     setTimeout(() => {
       backdrop.remove();
       _activeCelebrations = Math.max(0, _activeCelebrations - 1);
-      if (_activeCelebrations === 0) document.body.classList.remove('celebration-active');
+      if (_activeCelebrations === 0) setCelebrationPerfMode(false);
     }, 500);
   }, durationMs);
 
@@ -4336,35 +4394,45 @@ function triggerPerfectScoreAnimation(config) {
     audio.play().catch(err => console.log("Audio block:", err));
   }
 
+  const fireConfetti = getCelebrationConfetti();
   const interval = setInterval(function() {
     const timeLeft = animationEnd - Date.now();
     if (timeLeft <= 0) return clearInterval(interval);
-    confetti({
-      particleCount: Math.max(10, Math.round(22 * (timeLeft / durationMs))),
-      spread: 360,
-      startVelocity: 30,
-      origin: { x: Math.random(), y: Math.random() - 0.2 }
-    });
-  }, 420);
+    if (typeof fireConfetti === 'function') {
+      fireConfetti({
+        particleCount: Math.max(15, Math.round(45 * (timeLeft / durationMs))),
+        spread: 360,
+        startVelocity: 30,
+        origin: { x: Math.random(), y: Math.random() - 0.2 }
+      });
+    }
+  }, 250);
 
-  const validRes = config.resources.filter(r => r && r.trim() !== '');
+  const validRes = (config.resources || []).filter(r => r && r.trim() !== '');
+  validRes.forEach(r => {
+    const u = /^recursos\/.+\.webm$/i.test(r) ? r.replace(/\.webm$/i, '.webp') : r;
+    if (!/\.(webm|mp4)$/i.test(u)) {
+      const img = new Image();
+      img.src = u;
+    }
+  });
+
   const numberInterval = setInterval(function() {
     if (Date.now() > animationEnd) return clearInterval(numberInterval);
-    if (document.querySelectorAll('.falling-element').length >= 8) return;
 
-    if(validRes.length > 0 && Math.random() > 0.4) {
+    if (validRes.length > 0 && Math.random() > 0.4) {
       const src = validRes[Math.floor(Math.random() * validRes.length)];
       createFallingItem('media', src, config);
     } else {
       createFallingItem('text', '20', config);
     }
-  }, 420);
+  }, 250);
 }
 
 function createFallingItem(type, content, config) {
   const el = document.createElement('div');
   el.className = 'falling-element';
-  el.style.left = Math.random() * window.innerWidth + 'px';
+  el.style.left = (Math.random() * 94) + 'vw';
 
   if (type === 'text') {
     el.className += ' falling-number';
@@ -4398,7 +4466,7 @@ function createFallingItem(type, content, config) {
     el.appendChild(media);
   }
 
-  document.body.appendChild(el);
+  getCelebrationLayer().appendChild(el);
   setTimeout(() => el.remove(), 4000);
 }
 
