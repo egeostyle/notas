@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="styles.css?v=20261216e">
+<link rel="stylesheet" href="styles.css?v=20261216f">
 <style id="dynamic-theme-style">* { box-sizing: border-box; margin: 0; padding: 0; }
   
   :root {
@@ -1011,6 +1011,7 @@
     <div class="pt-mini-msg-bar">
       <input type="text" id="pt-mini-msg-input" class="pt-cast-msg-input" maxlength="140" placeholder="Mensaje al proyector..." oninput="syncTimerMsgInputs(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();sendTimerCastNote('mini');}">
       <button type="button" id="pt-mini-shake-btn" class="pt-mini-action-btn pt-mini-shake-toggle active" onclick="toggleTimerNoteShake()" title="Vibrar texto al mostrar (Activado)"><i class="fa-solid fa-wave-square"></i></button>
+      <button type="button" id="pt-mini-siren-btn" class="pt-mini-action-btn pt-mini-siren-toggle" onclick="toggleTimerNoteSiren()" title="Alerta de sirena en proyector (Desactivado)" aria-label="Alerta de sirena en proyector"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="m4.93 6.93 1.41 1.41"/><path d="m19.07 6.93-1.41 1.41"/><path d="M2 13h2"/><path d="M20 13h2"/></svg></button>
       <button type="button" class="pt-mini-action-btn" onclick="clearTimerCastNote()" title="Quitar mensaje"><i class="fa-solid fa-xmark"></i></button>
       <button type="button" class="pt-mini-action-btn send" onclick="sendTimerCastNote('mini')" title="Enviar mensaje"><i class="fa-solid fa-paper-plane"></i></button>
     </div>
@@ -1094,6 +1095,7 @@
       <div class="pt-mini-msg-bar">
         <input type="text" id="pt-cast-msg-input" class="pt-cast-msg-input" maxlength="140" placeholder="Mensaje al proyector..." oninput="syncTimerMsgInputs(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();sendTimerCastNote('main');}">
         <button type="button" id="pt-cast-shake-btn" class="pt-mini-action-btn pt-mini-shake-toggle active" onclick="toggleTimerNoteShake()" title="Vibrar texto al mostrar (Activado)"><i class="fa-solid fa-wave-square"></i></button>
+        <button type="button" id="pt-cast-siren-btn" class="pt-mini-action-btn pt-mini-siren-toggle" onclick="toggleTimerNoteSiren()" title="Alerta de sirena en proyector (Desactivado)" aria-label="Alerta de sirena en proyector"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="m4.93 6.93 1.41 1.41"/><path d="m19.07 6.93-1.41 1.41"/><path d="M2 13h2"/><path d="M20 13h2"/></svg></button>
         <button type="button" class="pt-mini-action-btn" onclick="clearTimerCastNote()" title="Quitar mensaje de la pantalla"><i class="fa-solid fa-xmark"></i></button>
         <button type="button" class="pt-mini-action-btn send" onclick="sendTimerCastNote('main')" title="Enviar mensaje al temporizador"><i class="fa-solid fa-paper-plane"></i></button>
       </div>
@@ -2342,5 +2344,5 @@ function doPost(e) {
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="themes.js?v=20261214"></script>
-<script src="app.js?v=20261216g"></script>
+<script src="app.js?v=20261216h"></script>
 </body></html>

@@ -2303,6 +2303,7 @@ const presentationTimer = {
   castNote: '',
   castNoteId: 0,
   castNoteShake: true,
+  castNoteSiren: false,
   intervalId: null
 };
 
@@ -2577,6 +2578,7 @@ function buildTimerCastPayload() {
     note: presentationTimer.castNote || '',
     noteId: presentationTimer.castNoteId || 0,
     noteShake: !!presentationTimer.castNoteShake,
+    noteSiren: !!presentationTimer.castNoteSiren,
     groupView: buildProjectedGroupSnapshot(),
     celebrationId: hasFreshCelebration ? presentationTimer.castCelebrationId : 0,
     celebrationConfig: hasFreshCelebration ? presentationTimer.castCelebrationConfig : null
@@ -2787,6 +2789,27 @@ function setTimerNoteShake(enabled) {
 
 function toggleTimerNoteShake() {
   setTimerNoteShake(!presentationTimer.castNoteShake);
+}
+
+function setTimerNoteSiren(enabled) {
+  presentationTimer.castNoteSiren = !!enabled;
+  const title = presentationTimer.castNoteSiren
+    ? 'Alerta de sirena en proyector (Activado)'
+    : 'Alerta de sirena en proyector (Desactivado)';
+  ['pt-mini-siren-btn', 'pt-cast-siren-btn'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.classList.toggle('active', presentationTimer.castNoteSiren);
+      btn.title = title;
+    }
+  });
+  if (presentationTimer.casting && presentationTimer.castNote && presentationTimer.castNote.trim()) {
+    broadcastTimerState();
+  }
+}
+
+function toggleTimerNoteSiren() {
+  setTimerNoteSiren(!presentationTimer.castNoteSiren);
 }
 
 function sendTimerCastNote(source) {

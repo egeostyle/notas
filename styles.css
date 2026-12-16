@@ -1549,6 +1549,11 @@
     color: var(--accent, #2563eb) !important;
     opacity: 1;
   }
+  .pt-mini-siren-toggle.active {
+    background: rgba(239, 68, 68, 0.18) !important;
+    color: #ef4444 !important;
+    opacity: 1;
+  }
   .pt-header {
     display: flex;
     align-items: center;
