@@ -2297,13 +2297,7 @@ const presentationTimer = {
 
 const TIMER_AUDIO_PREFS_KEY = 'egeorge_timer_audio_prefs';
 const TIMER_CAST_CODE_KEY = 'egeorge_timer_cast_code';
-const TIMER_NTFY_SIG_PREFIX = 'egeorge_notas_sig_';
-const TIMER_MQTT_PREFIX = 'egeorge/notas/timer/';
-const TIMER_MQTT_BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://mqtt.eclipseprojects.io:443/mqtt'
-];
-const TIMER_MQTT_FALLBACK_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+const TIMER_PEER_PREFIX = 'egeorge-notas-timer-';
 const TIMER_RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -2311,315 +2305,13 @@ const TIMER_RTC_CONFIG = {
   ]
 };
 
-let timerCastPool = null;
-let timerNtfyEs = null;
-let timerNtfyReady = false;
-const timerPeers = new Map();
-const timerSeenSignals = new Set();
+let timerHostPeer = null;
+let timerHostReady = false;
+const timerConns = new Set();
+let timerPeerRetryTimer = null;
+let timerPeerRetryCount = 0;
 let timerP2pPingInterval = null;
-let timerConnectTimeout = null;
 let _activeCelebrations = 0;
-
-function publishTimerSignal(code, obj) {
-  if (!code || !obj) return;
-  const body = JSON.stringify(obj);
-  if (timerCastPool && timerCastPool.getReadyCount() > 0) {
-    timerCastPool.publish(TIMER_MQTT_PREFIX + code + '/signal', body, false);
-  }
-  fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
-    method: 'POST',
-    body
-  }).catch(() => {});
-}
-
-function createTimerMqttPool({ clientPrefix, topics, onMessage, onStatusChange }) {
-  const enc = new TextEncoder();
-  const dec = new TextDecoder();
-  const sockets = new Map();
-  let nextPktId = 1;
-  let closed = false;
-  let fallbackTimer = null;
-  let fallbackStarted = false;
-
-  function encodeRemLen(len) {
-    const out = [];
-    let x = len;
-    do {
-      let b = x % 128;
-      x = Math.floor(x / 128);
-      if (x > 0) b |= 128;
-      out.push(b);
-    } while (x > 0);
-    return out;
-  }
-
-  function encodeStr(str) {
-    const utf8 = enc.encode(String(str || ''));
-    const out = new Uint8Array(2 + utf8.length);
-    out[0] = (utf8.length >> 8) & 0xff;
-    out[1] = utf8.length & 0xff;
-    out.set(utf8, 2);
-    return out;
-  }
-
-  function buildConnectPacket(clientId) {
-    const cid = encodeStr(clientId);
-    const vh = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x2d];
-    const remLen = encodeRemLen(vh.length + cid.length);
-    const pkt = new Uint8Array(1 + remLen.length + vh.length + cid.length);
-    let o = 0;
-    pkt[o++] = 0x10;
-    pkt.set(remLen, o); o += remLen.length;
-    pkt.set(vh, o); o += vh.length;
-    pkt.set(cid, o);
-    return pkt;
-  }
-
-  function buildSubscribePacket(topicList) {
-    const pktId = nextPktId++ & 0xffff || 1;
-    const parts = [];
-    let total = 2;
-    topicList.forEach(t => {
-      const s = encodeStr(t);
-      parts.push(s);
-      total += s.length + 1;
-    });
-    const remLen = encodeRemLen(total);
-    const pkt = new Uint8Array(1 + remLen.length + total);
-    let o = 0;
-    pkt[o++] = 0x82;
-    pkt.set(remLen, o); o += remLen.length;
-    pkt[o++] = (pktId >> 8) & 0xff;
-    pkt[o++] = pktId & 0xff;
-    parts.forEach(s => {
-      pkt.set(s, o); o += s.length;
-      pkt[o++] = 0x00;
-    });
-    return pkt;
-  }
-
-  function buildPublishPacket(topic, payloadStr, retain) {
-    const t = encodeStr(topic);
-    const body = enc.encode(String(payloadStr || ''));
-    const remLen = encodeRemLen(t.length + body.length);
-    const pkt = new Uint8Array(1 + remLen.length + t.length + body.length);
-    let o = 0;
-    pkt[o++] = retain ? 0x31 : 0x30;
-    pkt.set(remLen, o); o += remLen.length;
-    pkt.set(t, o); o += t.length;
-    pkt.set(body, o);
-    return pkt;
-  }
-
-  function getReadyCount() {
-    let n = 0;
-    sockets.forEach(st => {
-      if (st.ready && st.ws && st.ws.readyState === WebSocket.OPEN) n++;
-    });
-    return n;
-  }
-
-  function connectBroker(url, idx) {
-    if (closed || sockets.has(url)) return;
-    const stateObj = {
-      url,
-      ws: null,
-      ready: false,
-      rxBuf: new Uint8Array(0),
-      pingTimer: null,
-      retryTimer: null,
-      backoff: 1500
-    };
-    sockets.set(url, stateObj);
-
-    const openSocket = () => {
-      if (closed) return;
-      stateObj.ready = false;
-      stateObj.rxBuf = new Uint8Array(0);
-      let ws;
-      try {
-        ws = new WebSocket(url, 'mqtt');
-        ws.binaryType = 'arraybuffer';
-      } catch (_) {
-        scheduleReconnect();
-        return;
-      }
-      stateObj.ws = ws;
-
-      const handlePacket = (hdr, body) => {
-        const type = (hdr >> 4) & 0x0f;
-        if (type === 2) {
-          if (body.length >= 2 && body[1] === 0) {
-            stateObj.ready = true;
-            stateObj.backoff = 1500;
-            if (topics && topics.length) {
-              try { ws.send(buildSubscribePacket(topics)); } catch (_) {}
-            }
-            if (stateObj.pingTimer) clearInterval(stateObj.pingTimer);
-            stateObj.pingTimer = setInterval(() => {
-              if (!closed && ws.readyState === WebSocket.OPEN) {
-                try { ws.send(new Uint8Array([0xc0, 0x00])); } catch (_) {}
-              }
-            }, 25000);
-            if (onStatusChange) onStatusChange(getReadyCount(), url);
-          } else {
-            try { ws.close(); } catch (_) {}
-          }
-        } else if (type === 3) {
-          if (body.length < 2) return;
-          const tLen = (body[0] << 8) | body[1];
-          if (2 + tLen > body.length) return;
-          const topic = dec.decode(body.subarray(2, 2 + tLen));
-          let pos = 2 + tLen;
-          const qos = (hdr >> 1) & 0x03;
-          if (qos > 0) {
-            if (pos + 2 > body.length) return;
-            const pid1 = body[pos];
-            const pid2 = body[pos + 1];
-            pos += 2;
-            if (qos === 1 && ws.readyState === WebSocket.OPEN) {
-              try { ws.send(new Uint8Array([0x40, 0x02, pid1, pid2])); } catch (_) {}
-            }
-          }
-          const payload = dec.decode(body.subarray(pos));
-          const isRetained = (hdr & 0x01) === 1;
-          if (onMessage) onMessage(topic, payload, isRetained);
-        }
-      };
-
-      const scheduleReconnect = () => {
-        if (stateObj.pingTimer) {
-          clearInterval(stateObj.pingTimer);
-          stateObj.pingTimer = null;
-        }
-        const wasReady = stateObj.ready;
-        stateObj.ready = false;
-        if (wasReady && onStatusChange) onStatusChange(getReadyCount(), url);
-        if (closed || stateObj.retryTimer) return;
-        const delay = stateObj.backoff;
-        stateObj.backoff = Math.min(10000, Math.round(stateObj.backoff * 1.6));
-        stateObj.retryTimer = setTimeout(() => {
-          stateObj.retryTimer = null;
-          openSocket();
-        }, delay);
-      };
-
-      ws.onopen = () => {
-        if (closed) { try { ws.close(); } catch (_) {} return; }
-        const cid = `${clientPrefix}_${idx}_${Math.random().toString(36).slice(2, 8)}`.slice(0, 23);
-        try { ws.send(buildConnectPacket(cid)); } catch (_) {}
-      };
-
-      ws.onmessage = ev => {
-        if (closed || !(ev.data instanceof ArrayBuffer)) return;
-        const chunk = new Uint8Array(ev.data);
-        const merged = new Uint8Array(stateObj.rxBuf.length + chunk.length);
-        merged.set(stateObj.rxBuf, 0);
-        merged.set(chunk, stateObj.rxBuf.length);
-        stateObj.rxBuf = merged;
-
-        while (stateObj.rxBuf.length >= 2) {
-          let mul = 1;
-          let remLen = 0;
-          let pos = 1;
-          let incomplete = false;
-          while (true) {
-            if (pos >= stateObj.rxBuf.length) {
-              incomplete = true;
-              break;
-            }
-            const b = stateObj.rxBuf[pos++];
-            remLen += (b & 127) * mul;
-            if ((b & 128) === 0) break;
-            mul *= 128;
-            if (pos > 5) {
-              stateObj.rxBuf = new Uint8Array(0);
-              incomplete = true;
-              break;
-            }
-          }
-          if (incomplete || stateObj.rxBuf.length < pos + remLen) break;
-          const hdr = stateObj.rxBuf[0];
-          const body = stateObj.rxBuf.subarray(pos, pos + remLen);
-          stateObj.rxBuf = stateObj.rxBuf.subarray(pos + remLen);
-          handlePacket(hdr, body);
-        }
-      };
-
-      ws.onerror = () => {};
-      ws.onclose = () => scheduleReconnect();
-    };
-
-    openSocket();
-  }
-
-  TIMER_MQTT_BROKERS.forEach((url, idx) => connectBroker(url, idx));
-  fallbackTimer = setTimeout(() => {
-    fallbackTimer = null;
-    if (!closed && !fallbackStarted && getReadyCount() === 0 && TIMER_MQTT_FALLBACK_BROKER) {
-      fallbackStarted = true;
-      connectBroker(TIMER_MQTT_FALLBACK_BROKER, 9);
-    }
-  }, 4500);
-
-  return {
-    publish(topic, payloadStr, retain = false) {
-      if (closed) return 0;
-      const pkt = buildPublishPacket(topic, payloadStr, retain);
-      let sent = 0;
-      sockets.forEach(st => {
-        if (st.ready && st.ws && st.ws.readyState === WebSocket.OPEN) {
-          try {
-            st.ws.send(pkt);
-            sent++;
-          } catch (_) {}
-        }
-      });
-      return sent;
-    },
-    getReadyCount,
-    close() {
-      closed = true;
-      if (fallbackTimer) {
-        clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
-      sockets.forEach(st => {
-        if (st.pingTimer) clearInterval(st.pingTimer);
-        if (st.retryTimer) clearTimeout(st.retryTimer);
-        if (st.ws && st.ws.readyState === WebSocket.OPEN) {
-          try { st.ws.send(new Uint8Array([0xe0, 0x00])); } catch (_) {}
-        }
-        if (st.ws) {
-          try { st.ws.close(); } catch (_) {}
-        }
-      });
-      sockets.clear();
-    }
-  };
-}
-
-function waitForIceGathering(pc, timeoutMs = 1500) {
-  return new Promise(resolve => {
-    if (!pc || pc.iceGatheringState === 'complete') {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      pc.removeEventListener('icegatheringstatechange', onState);
-      resolve();
-    };
-    const onState = () => {
-      if (pc.iceGatheringState === 'complete') finish();
-    };
-    const timer = setTimeout(finish, timeoutMs);
-    pc.addEventListener('icegatheringstatechange', onState);
-  });
-}
 
 function getOrCreateTimerCastCode() {
   if (presentationTimer.castCode) return presentationTimer.castCode;
@@ -2677,8 +2369,8 @@ function updateCastStatusUI(status, customLabel = '') {
 
 function getOpenP2PCount() {
   let count = 0;
-  timerPeers.forEach(peer => {
-    if (peer.dc && peer.dc.readyState === 'open') count++;
+  timerConns.forEach(conn => {
+    if (conn && conn.open) count++;
   });
   return count;
 }
@@ -2690,20 +2382,11 @@ function refreshCastStatusUI() {
   }
   const openP2P = getOpenP2PCount();
   if (openP2P > 0) {
-    if (timerConnectTimeout) {
-      clearTimeout(timerConnectTimeout);
-      timerConnectTimeout = null;
-    }
     updateCastStatusUI('p2p', openP2P > 1 ? `P2P directo (${openP2P})` : 'P2P directo');
     return;
   }
-  const mqttReady = timerCastPool ? timerCastPool.getReadyCount() : 0;
-  if (mqttReady > 0 || timerNtfyReady) {
-    if (timerConnectTimeout) {
-      clearTimeout(timerConnectTimeout);
-      timerConnectTimeout = null;
-    }
-    updateCastStatusUI('ok', 'En vivo');
+  if (timerHostReady) {
+    updateCastStatusUI('ok', 'Sala lista');
     return;
   }
   if (presentationTimer.castStatus === 'error') {
@@ -2916,282 +2599,136 @@ function syncPresentationTimerMs() {
   return presentationTimer.seconds !== prevSec || !presentationTimer.running;
 }
 
-function broadcastTimerState(opts = {}) {
+function broadcastTimerState() {
   if (!presentationTimer.casting || !presentationTimer.castCode) return;
-  const payload = buildTimerCastPayload();
-  let openP2P = 0;
-  let hasConnectingPeer = false;
-
-  timerPeers.forEach(peer => {
-    if (peer.dc && peer.dc.readyState === 'open') {
-      try {
-        peer.dc.send(payload);
-        openP2P++;
-      } catch (_) {
-        hasConnectingPeer = true;
-      }
-    } else {
-      hasConnectingPeer = true;
-    }
-  });
-
-  // Fallback a señalización/MQTT solo si no hay canal P2P abierto (o si alguno está en negociación)
-  if (openP2P > 0 && !hasConnectingPeer) {
-    if (presentationTimer.castMqttDebounceTimer) {
-      clearTimeout(presentationTimer.castMqttDebounceTimer);
-      presentationTimer.castMqttDebounceTimer = null;
-    }
+  let stateObj;
+  try {
+    stateObj = JSON.parse(buildTimerCastPayload());
+  } catch (_) {
     return;
   }
-
-  const code = presentationTimer.castCode;
-  const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
-  const sendFallbackState = rawPayload => {
-    if (!presentationTimer.casting) return;
-    const allOpen = getOpenP2PCount() > 0 && timerPeers.size === getOpenP2PCount();
-    if (allOpen) return;
-    const mqttReady = timerCastPool ? timerCastPool.getReadyCount() : 0;
-    if (mqttReady > 0) {
-      timerCastPool.publish(stateTopic, rawPayload, true);
-    } else if (timerNtfyReady) {
-      fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
-        method: 'POST',
-        body: rawPayload
-      }).catch(() => {});
+  timerConns.forEach(conn => {
+    if (conn && conn.open) {
+      try { conn.send(stateObj); } catch (_) {}
     }
-  };
-
-  if (presentationTimer.castMqttDebounceTimer) {
-    clearTimeout(presentationTimer.castMqttDebounceTimer);
-    presentationTimer.castMqttDebounceTimer = null;
-  }
-
-  if (opts && opts.debounce) {
-    presentationTimer.castMqttDebounceTimer = setTimeout(() => {
-      presentationTimer.castMqttDebounceTimer = null;
-      sendFallbackState(buildTimerCastPayload());
-    }, 180);
-  } else {
-    sendFallbackState(payload);
-  }
-}
-
-async function handleTimerHostSignal(msg) {
-  if (!presentationTimer.casting || !msg || !msg.type) return;
-  if (msg.mid) {
-    if (timerSeenSignals.has(msg.mid)) return;
-    timerSeenSignals.add(msg.mid);
-    if (timerSeenSignals.size > 200) {
-      const firstKey = timerSeenSignals.values().next().value;
-      timerSeenSignals.delete(firstKey);
-    }
-  }
-
-  const code = presentationTimer.castCode;
-  const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
-
-  if (msg.type === 'hello' && msg.viewerId) {
-    const initialStateStr = buildTimerCastPayload();
-    if (timerCastPool && timerCastPool.getReadyCount() > 0) {
-      timerCastPool.publish(stateTopic, initialStateStr, true);
-    } else {
-      fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
-        method: 'POST',
-        body: initialStateStr
-      }).catch(() => {});
-    }
-    if (typeof RTCPeerConnection === 'undefined') return;
-
-    const prev = timerPeers.get(msg.viewerId);
-    if (prev) {
-      if (prev.disconnectTimer) clearTimeout(prev.disconnectTimer);
-      if (prev.pc) { try { prev.pc.close(); } catch (_) {} }
-    }
-
-    let pc;
-    try {
-      pc = new RTCPeerConnection(TIMER_RTC_CONFIG);
-    } catch (_) {
-      return;
-    }
-    const dc = pc.createDataChannel('timer', { ordered: true });
-    const peerObj = { pc, dc, state: 'connecting', disconnectTimer: null };
-    timerPeers.set(msg.viewerId, peerObj);
-
-    const cleanupPeer = () => {
-      if (peerObj.disconnectTimer) {
-        clearTimeout(peerObj.disconnectTimer);
-        peerObj.disconnectTimer = null;
-      }
-      if (timerPeers.get(msg.viewerId) === peerObj) {
-        timerPeers.delete(msg.viewerId);
-      }
-      try { pc.close(); } catch (_) {}
-      refreshCastStatusUI();
-    };
-
-    dc.onopen = () => {
-      if (peerObj.disconnectTimer) {
-        clearTimeout(peerObj.disconnectTimer);
-        peerObj.disconnectTimer = null;
-      }
-      peerObj.state = 'open';
-      try { dc.send(buildTimerCastPayload()); } catch (_) {}
-      refreshCastStatusUI();
-    };
-    dc.onclose = cleanupPeer;
-    dc.onerror = cleanupPeer;
-    pc.oniceconnectionstatechange = () => {
-      const s = pc.iceConnectionState;
-      if (s === 'connected' || s === 'completed') {
-        if (peerObj.disconnectTimer) {
-          clearTimeout(peerObj.disconnectTimer);
-          peerObj.disconnectTimer = null;
-        }
-      } else if (s === 'failed' || s === 'closed') {
-        cleanupPeer();
-      } else if (s === 'disconnected' && !peerObj.disconnectTimer) {
-        peerObj.disconnectTimer = setTimeout(() => {
-          peerObj.disconnectTimer = null;
-          if (pc.iceConnectionState === 'disconnected') cleanupPeer();
-        }, 6000);
-      }
-    };
-
-    try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await waitForIceGathering(pc, 1500);
-      if (!presentationTimer.casting || timerPeers.get(msg.viewerId) !== peerObj || !pc.localDescription) return;
-      publishTimerSignal(code, {
-        type: 'offer',
-        viewerId: msg.viewerId,
-        hostId: presentationTimer.castHostId,
-        sdp: pc.localDescription.sdp,
-        mid: 'o_' + Math.random().toString(36).slice(2, 10)
-      });
-    } catch (_) {
-      cleanupPeer();
-    }
-  } else if (msg.type === 'answer' && msg.viewerId && msg.hostId === presentationTimer.castHostId && msg.sdp) {
-    const peerObj = timerPeers.get(msg.viewerId);
-    if (!peerObj || !peerObj.pc) return;
-    if (peerObj.pc.signalingState === 'have-local-offer') {
-      try {
-        await peerObj.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
-      } catch (_) {}
-    }
-  }
+  });
 }
 
 function stopTimerCastSession() {
-  if (presentationTimer.castMqttDebounceTimer) {
-    clearTimeout(presentationTimer.castMqttDebounceTimer);
-    presentationTimer.castMqttDebounceTimer = null;
+  if (timerPeerRetryTimer) {
+    clearTimeout(timerPeerRetryTimer);
+    timerPeerRetryTimer = null;
   }
   if (timerP2pPingInterval) {
     clearInterval(timerP2pPingInterval);
     timerP2pPingInterval = null;
   }
-  if (timerConnectTimeout) {
-    clearTimeout(timerConnectTimeout);
-    timerConnectTimeout = null;
-  }
-  if (timerNtfyEs) {
-    try { timerNtfyEs.close(); } catch (_) {}
-    timerNtfyEs = null;
-  }
-  timerNtfyReady = false;
-  timerPeers.forEach(peer => {
-    if (peer.disconnectTimer) clearTimeout(peer.disconnectTimer);
-    if (peer.pc) {
-      try { peer.pc.close(); } catch (_) {}
-    }
+  timerHostReady = false;
+  timerConns.forEach(conn => {
+    try { conn.close(); } catch (_) {}
   });
-  timerPeers.clear();
-  timerSeenSignals.clear();
-  if (timerCastPool) {
-    timerCastPool.close();
-    timerCastPool = null;
+  timerConns.clear();
+  if (timerHostPeer) {
+    try { timerHostPeer.destroy(); } catch (_) {}
+    timerHostPeer = null;
   }
 }
 
 function startTimerCastSession() {
   stopTimerCastSession();
   const code = getOrCreateTimerCastCode();
-  const signalTopic = TIMER_MQTT_PREFIX + code + '/signal';
-  const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
-  let announcedHost = false;
-
-  const announceHost = () => {
-    if (announcedHost || !presentationTimer.casting) return;
-    announcedHost = true;
-    const initStr = buildTimerCastPayload();
-    if (timerCastPool && timerCastPool.getReadyCount() > 0) {
-      timerCastPool.publish(stateTopic, initStr, true);
-    }
-    publishTimerSignal(code, {
-      type: 'host-ready',
-      hostId: presentationTimer.castHostId,
-      mid: 'hr_' + Math.random().toString(36).slice(2, 10)
-    });
-  };
+  if (typeof Peer === 'undefined') {
+    updateCastStatusUI('error', 'Sin PeerJS');
+    return;
+  }
 
   updateCastStatusUI('sending', 'Conectando...');
-  timerConnectTimeout = setTimeout(() => {
-    timerConnectTimeout = null;
-    if (
-      presentationTimer.casting &&
-      getOpenP2PCount() === 0 &&
-      !timerNtfyReady &&
-      (!timerCastPool || timerCastPool.getReadyCount() === 0)
-    ) {
-      updateCastStatusUI('error', 'Sin conexión');
-    }
-  }, 8500);
+  let peer;
+  try {
+    peer = new Peer(TIMER_PEER_PREFIX + code, { debug: 0, config: TIMER_RTC_CONFIG });
+  } catch (_) {
+    updateCastStatusUI('error', 'Sin conexión');
+    return;
+  }
+  timerHostPeer = peer;
 
-  timerCastPool = createTimerMqttPool({
-    clientPrefix: 'eg_h',
-    topics: [signalTopic],
-    onMessage: (topic, payload) => {
-      if (topic !== signalTopic) return;
-      try {
-        handleTimerHostSignal(JSON.parse(payload));
-      } catch (_) {}
-    },
-    onStatusChange: readyCount => {
-      if (readyCount > 0) announceHost();
+  peer.on('open', () => {
+    if (timerHostPeer !== peer || !presentationTimer.casting) return;
+    timerHostReady = true;
+    timerPeerRetryCount = 0;
+    refreshCastStatusUI();
+  });
+
+  peer.on('connection', conn => {
+    if (timerHostPeer !== peer || !presentationTimer.casting || !conn) return;
+    timerConns.add(conn);
+
+    const dropConn = () => {
+      timerConns.delete(conn);
       refreshCastStatusUI();
+    };
+
+    conn.on('open', () => {
+      if (timerHostPeer !== peer || !presentationTimer.casting) {
+        try { conn.close(); } catch (_) {}
+        return;
+      }
+      try { conn.send(JSON.parse(buildTimerCastPayload())); } catch (_) {}
+      refreshCastStatusUI();
+    });
+
+    conn.on('data', data => {
+      if (timerHostPeer !== peer || !presentationTimer.casting) return;
+      if (data && data.type === 'sync-req' && conn.open) {
+        try { conn.send(JSON.parse(buildTimerCastPayload())); } catch (_) {}
+      }
+    });
+
+    conn.on('close', dropConn);
+    conn.on('error', dropConn);
+  });
+
+  peer.on('disconnected', () => {
+    if (timerHostPeer !== peer) return;
+    timerHostReady = false;
+    refreshCastStatusUI();
+    if (presentationTimer.casting && !peer.destroyed) {
+      setTimeout(() => {
+        if (presentationTimer.casting && timerHostPeer === peer && !peer.destroyed) {
+          try { peer.reconnect(); } catch (_) {}
+        }
+      }, 2000);
     }
   });
 
-  try {
-    timerNtfyEs = new EventSource('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code + '/sse');
-    timerNtfyEs.onopen = () => {
-      if (!presentationTimer.casting) return;
-      timerNtfyReady = true;
-      announceHost();
-      refreshCastStatusUI();
-    };
-    timerNtfyEs.onmessage = ev => {
-      if (!ev || !ev.data || !presentationTimer.casting) return;
-      try {
-        const outer = JSON.parse(ev.data);
-        if (outer && outer.event && outer.event !== 'message') return;
-        const inner = (outer && typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
-        handleTimerHostSignal(inner);
-      } catch (_) {}
-    };
-    timerNtfyEs.onerror = () => {
-      timerNtfyReady = false;
-      refreshCastStatusUI();
-    };
-  } catch (_) {}
+  peer.on('error', err => {
+    if (timerHostPeer !== peer || !presentationTimer.casting) return;
+    if (err && err.type === 'unavailable-id' && timerPeerRetryCount < 3) {
+      timerPeerRetryCount += 1;
+      timerPeerRetryTimer = setTimeout(() => {
+        timerPeerRetryTimer = null;
+        if (presentationTimer.casting) startTimerCastSession();
+      }, 2000);
+      return;
+    }
+    if (getOpenP2PCount() === 0) {
+      timerHostReady = false;
+      updateCastStatusUI('error', 'Sin conexión');
+    }
+    if (!timerPeerRetryTimer) {
+      timerPeerRetryTimer = setTimeout(() => {
+        timerPeerRetryTimer = null;
+        if (presentationTimer.casting && !timerHostReady && getOpenP2PCount() === 0) {
+          startTimerCastSession();
+        }
+      }, 5000);
+    }
+  });
 
   timerP2pPingInterval = setInterval(() => {
-    timerPeers.forEach(peer => {
-      if (peer.dc && peer.dc.readyState === 'open') {
-        try { peer.dc.send('{"type":"ping"}'); } catch (_) {}
+    timerConns.forEach(conn => {
+      if (conn && conn.open) {
+        try { conn.send({ type: 'ping' }); } catch (_) {}
       }
     });
   }, 15000);
