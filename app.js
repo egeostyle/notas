@@ -4701,20 +4701,26 @@ function triggerPerfectScoreAnimation(config) {
   const interval = setInterval(function() {
     const timeLeft = animationEnd - Date.now();
     if (timeLeft <= 0) return clearInterval(interval);
-    confetti({ particleCount: 50 * (timeLeft / durationMs), spread: 360, startVelocity: 30, origin: { x: Math.random(), y: Math.random() - 0.2 } });
-  }, 250);
+    confetti({
+      particleCount: Math.max(12, Math.round(32 * (timeLeft / durationMs))),
+      spread: 360,
+      startVelocity: 30,
+      origin: { x: Math.random(), y: Math.random() - 0.2 }
+    });
+  }, 380);
 
   const validRes = config.resources.filter(r => r && r.trim() !== '');
   const numberInterval = setInterval(function() {
     if (Date.now() > animationEnd) return clearInterval(numberInterval);
-    
+    if (document.querySelectorAll('.falling-element').length >= 12) return;
+
     if(validRes.length > 0 && Math.random() > 0.4) {
       const src = validRes[Math.floor(Math.random() * validRes.length)];
       createFallingItem('media', src, config);
     } else {
       createFallingItem('text', '20', config);
     }
-  }, 250);
+  }, 340);
 }
 
 function createFallingItem(type, content, config) {
@@ -4728,15 +4734,28 @@ function createFallingItem(type, content, config) {
     el.style.fontSize = (baseSize * (config.numberSize || 1.0)) + 'px';
     el.textContent = content;
   } else {
-    const isVideo = content.match(/\.(webm|mp4)$/i);
+    const isBuiltInWebm = /^recursos\/.+\.webm$/i.test(content);
+    const resolvedSrc = isBuiltInWebm ? content.replace(/\.webm$/i, '.webp') : content;
+    const isVideo = !isBuiltInWebm && /\.(webm|mp4)$/i.test(content);
+    const finalSize = 45 * (config.resourceSize || 1.0);
     const media = document.createElement(isVideo ? 'video' : 'img');
-    media.src = content;
-    const baseSize = 45;
-    const finalSize = baseSize * (config.resourceSize || 1.0);
+    media.src = resolvedSrc;
     media.style.width = finalSize + 'px';
     media.style.height = finalSize + 'px';
-    if(isVideo) {
+    if (isVideo) {
       media.autoplay = true; media.loop = true; media.muted = true; media.playsInline = true;
+    } else {
+      media.decoding = 'async';
+      if (isBuiltInWebm) {
+        media.onerror = () => {
+          const vid = document.createElement('video');
+          vid.src = content;
+          vid.style.width = finalSize + 'px';
+          vid.style.height = finalSize + 'px';
+          vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true;
+          media.replaceWith(vid);
+        };
+      }
     }
     el.appendChild(media);
   }

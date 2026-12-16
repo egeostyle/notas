@@ -97,15 +97,21 @@
   #btn-confetti.disabled { opacity: 0.4; filter: grayscale(100%); }
 
   @keyframes fallAndRotate {
-    0% { transform: translateY(-50px) rotate(0deg); opacity: 1; }
-    100% { transform: translateY(105vh) rotate(360deg); opacity: 0; }
+    0% { transform: translate3d(0, -60px, 0) rotate(0deg); opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translate3d(0, 108vh, 0) rotate(360deg); opacity: 0; }
   }
   .falling-element {
-    position: fixed; top: -100px; pointer-events: none; z-index: 99999;
+    position: fixed;
+    top: -100px;
+    pointer-events: none;
+    z-index: 99999;
+    will-change: transform, opacity;
+    contain: layout style;
     animation: fallAndRotate 4s linear forwards;
   }
   .falling-element img, .falling-element video {
-    object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+    object-fit: contain;
   }
   .falling-number {
     font-weight: 900; color: #ffcc00; text-shadow: 0 2px 5px rgba(0,0,0,0.3);

@@ -263,7 +263,7 @@
       left: -9999px;
     }
 
-    /* ── VISTA DE PROYECCIÓN DE GRUPO + CRITERIOS EN VIVO ── */
+    /* ── VISTA EDITORIAL LIMPIA DE GRUPO + CRITERIOS EN VIVO ── */
     body.group-view #clock-stage {
       display: none !important;
     }
@@ -271,13 +271,18 @@
       display: none;
       width: 100%;
       height: 100vh;
-      padding: clamp(18px, 3vw, 34px) clamp(20px, 3.5vw, 44px) 78px;
-      gap: clamp(18px, 2.8vw, 40px);
-      grid-template-columns: minmax(270px, 0.92fr) minmax(330px, 1.25fr);
+      padding: clamp(28px, 4.5vw, 56px) clamp(28px, 5vw, 72px) 74px;
+      gap: clamp(24px, 4vw, 58px);
+      grid-template-columns: minmax(250px, 0.85fr) 1px minmax(340px, 1.35fr);
       align-items: stretch;
     }
     body.group-view #group-stage {
       display: grid;
+    }
+    #gv-v-divider {
+      width: 1px;
+      height: 100%;
+      background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.28) 18%, rgba(255, 255, 255, 0.28) 82%, transparent 100%);
     }
     @media (max-width: 780px) {
       body.group-view {
@@ -287,6 +292,12 @@
         grid-template-columns: 1fr;
         height: auto;
         min-height: 100vh;
+        gap: 24px;
+      }
+      #gv-v-divider {
+        width: 100%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.24) 15%, rgba(255, 255, 255, 0.24) 85%, transparent 100%);
       }
     }
 
@@ -294,203 +305,203 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
-      gap: 16px;
     }
-    .gv-clock-card {
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 18px;
-      padding: 16px 22px;
-      display: flex;
-      align-items: center;
+    #gv-left {
       justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      gap: 20px;
     }
-    #gv-clock {
-      font-size: clamp(46px, 6.8vw, 88px);
+    #gv-left-top {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1;
+    }
+    .gv-course-eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.48);
+      margin-bottom: 8px;
+    }
+    .gv-group-heading {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    #gv-group-title {
+      font-size: clamp(30px, 4vw, 52px);
       font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.02em;
+      letter-spacing: -0.025em;
       line-height: 1;
       color: #ffffff;
     }
-    #gv-clock.warning { color: #f59e0b; }
-    #gv-clock.finished { color: #ef4444; }
-    .gv-clock-meta {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-      text-align: right;
-      min-width: 0;
-    }
-    .gv-frozen-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 700;
-      background: rgba(56, 189, 248, 0.16);
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.28);
-    }
-    .gv-course-meta {
+    .gv-members-sub {
       font-size: 13px;
-      font-weight: 700;
-      color: #cbd5e1;
-      word-break: break-word;
-    }
-
-    .gv-panel-card {
-      flex: 1;
-      min-height: 0;
-      background: rgba(15, 23, 42, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 18px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
-    }
-    .gv-panel-hdr {
-      padding: 14px 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: clamp(16px, 1.8vw, 22px);
-      font-weight: 800;
-      color: #f8fafc;
-      background: rgba(255, 255, 255, 0.03);
-    }
-    .gv-panel-sub {
-      font-size: 12.5px;
-      font-weight: 700;
-      color: #94a3b8;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.42);
     }
     .gv-list {
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 10px 16px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      scrollbar-width: none;
     }
+    .gv-list::-webkit-scrollbar { display: none; }
+
     .gv-member-row {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: clamp(14px, 1.45vw, 19px);
+      gap: 12px;
+      padding: 7px 0;
+      font-size: clamp(15px, 1.55vw, 21px);
       font-weight: 600;
-      color: #f1f5f9;
+      line-height: 1.35;
+      color: rgba(248, 250, 252, 0.9);
     }
     .gv-member-row.absent {
-      opacity: 0.48;
+      opacity: 0.34;
       text-decoration: line-through;
     }
-    .gv-tag {
+    .gv-member-note {
       font-size: 11px;
       font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 999px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #7dd3fc;
       flex-shrink: 0;
     }
-    .gv-tag.delegate {
-      background: rgba(56, 189, 248, 0.18);
-      color: #7dd3fc;
-    }
-    .gv-tag.absent {
-      background: rgba(239, 68, 68, 0.2);
+    .gv-member-note.absent {
       color: #fca5a5;
+    }
+
+    #gv-clock-corner {
+      padding-top: 14px;
+      flex-shrink: 0;
+    }
+    .gv-clock-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.42);
+      margin-bottom: 4px;
+    }
+    .gv-clock-eyebrow i {
+      color: #38bdf8;
+    }
+    #gv-clock {
+      font-size: clamp(42px, 5.4vw, 72px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      line-height: 0.95;
+      color: #ffffff;
+    }
+    #gv-clock.warning { color: #f59e0b; }
+    #gv-clock.finished { color: #ef4444; }
+
+    /* Columna derecha: Evaluación X + Criterios + Nota Final limpia */
+    #gv-right {
+      justify-content: space-between;
+    }
+    .gv-right-hdr {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+    #gv-eval-title {
+      font-size: clamp(26px, 3.2vw, 44px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.05;
+      color: #ffffff;
+    }
+    .gv-right-tag {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
     }
 
     .gv-crit-row {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 14px;
-      padding: 12px 16px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      gap: 20px;
+      padding: clamp(11px, 1.4vh, 17px) 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .gv-crit-row:last-child {
+      border-bottom: none;
     }
     .gv-crit-name {
-      font-size: clamp(14px, 1.55vw, 20px);
+      font-size: clamp(15px, 1.65vw, 22px);
       font-weight: 600;
-      color: #f8fafc;
-      line-height: 1.3;
+      color: rgba(241, 245, 249, 0.88);
+      line-height: 1.35;
       min-width: 0;
       word-break: break-word;
     }
     .gv-crit-score {
-      min-width: 56px;
-      padding: 6px 12px;
-      border-radius: 10px;
-      text-align: center;
-      font-size: clamp(17px, 2vw, 24px);
+      font-size: clamp(24px, 2.8vw, 38px);
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      background: rgba(255, 255, 255, 0.09);
-      color: #94a3b8;
+      letter-spacing: -0.02em;
+      color: rgba(255, 255, 255, 0.25);
       flex-shrink: 0;
-      transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+      transition: color 0.2s ease;
     }
     .gv-crit-score.has-val {
-      background: rgba(59, 130, 246, 0.24);
-      color: #93c5fd;
+      color: #ffffff;
     }
 
     .gv-final-bar {
-      padding: 16px 22px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.04);
+      margin-top: 10px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 14px;
+      gap: 16px;
+      flex-shrink: 0;
     }
     .gv-final-label {
-      font-size: clamp(18px, 2vw, 25px);
-      font-weight: 800;
-      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.5);
     }
     .gv-final-score {
-      min-width: 82px;
-      padding: 8px 18px;
-      border-radius: 14px;
-      text-align: center;
-      font-size: clamp(28px, 3.6vw, 46px);
+      font-size: clamp(48px, 6.2vw, 86px);
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      background: rgba(255, 255, 255, 0.1);
-      color: #94a3b8;
+      letter-spacing: -0.03em;
+      line-height: 0.95;
+      color: rgba(255, 255, 255, 0.3);
+      transition: color 0.2s ease;
     }
-    .gv-final-score.green {
-      background: rgba(16, 185, 129, 0.22);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-    }
-    .gv-final-score.red {
-      background: rgba(239, 68, 68, 0.22);
-      color: #f87171;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-    }
+    .gv-final-score.green { color: #34d399; }
+    .gv-final-score.red { color: #f87171; }
     .gv-final-score.perfect {
-      background: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(16, 185, 129, 0.32));
       color: #fde047;
-      border: 1px solid rgba(250, 204, 21, 0.55);
-      box-shadow: 0 0 24px rgba(250, 204, 21, 0.25);
+      text-shadow: 0 0 28px rgba(250, 204, 21, 0.4);
     }
 
     /* ── CELEBRACIÓN DE 20 EN PROYECTOR ── */
@@ -499,7 +510,12 @@
       top: -80px;
       z-index: 99999;
       pointer-events: none;
+      will-change: transform, opacity;
+      contain: layout style;
       animation: fallDown 3.8s linear forwards;
+    }
+    .falling-element img, .falling-element video {
+      object-fit: contain;
     }
     .falling-number {
       font-weight: 900;
@@ -507,9 +523,9 @@
       text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
     }
     @keyframes fallDown {
-      0% { transform: translateY(-60px) rotate(0deg); opacity: 1; }
+      0% { transform: translate3d(0, -60px, 0) rotate(0deg); opacity: 1; }
       85% { opacity: 1; }
-      100% { transform: translateY(calc(100vh + 100px)) rotate(360deg); opacity: 0; }
+      100% { transform: translate3d(0, 108vh, 0) rotate(360deg); opacity: 0; }
     }
   </style>
 </head>
@@ -530,32 +546,29 @@
 
   <section id="group-stage" aria-live="polite">
     <div class="gv-col" id="gv-left">
-      <div class="gv-clock-card">
-        <div id="gv-clock">05:00</div>
-        <div class="gv-clock-meta">
-          <span class="gv-frozen-badge"><i class="fa-solid fa-snowflake"></i> Tiempo congelado</span>
-          <span id="gv-meta" class="gv-course-meta"></span>
-        </div>
-      </div>
-      <div class="gv-panel-card" id="gv-members-card">
-        <div class="gv-panel-hdr">
-          <span id="gv-group-title">Grupo</span>
-          <span id="gv-members-count" class="gv-panel-sub"></span>
+      <div id="gv-left-top">
+        <div id="gv-meta" class="gv-course-eyebrow"></div>
+        <div class="gv-group-heading">
+          <div id="gv-group-title">Grupo</div>
+          <span id="gv-members-count" class="gv-members-sub"></span>
         </div>
         <div id="gv-members" class="gv-list"></div>
       </div>
+      <div id="gv-clock-corner">
+        <div class="gv-clock-eyebrow"><i class="fa-solid fa-snowflake"></i><span>Tiempo restante</span></div>
+        <div id="gv-clock">05:00</div>
+      </div>
     </div>
+    <div id="gv-v-divider" aria-hidden="true"></div>
     <div class="gv-col" id="gv-right">
-      <div class="gv-panel-card" id="gv-criteria-card">
-        <div class="gv-panel-hdr">
-          <span>Criterios de evaluación</span>
-          <span id="gv-eval-tag" class="gv-panel-sub"></span>
-        </div>
-        <div id="gv-criteria-list" class="gv-list"></div>
-        <div class="gv-final-bar">
-          <span class="gv-final-label">Nota Final</span>
-          <span id="gv-final-score" class="gv-final-score">—</span>
-        </div>
+      <div class="gv-right-hdr">
+        <div id="gv-eval-title">Evaluación</div>
+        <div class="gv-right-tag">Criterios</div>
+      </div>
+      <div id="gv-criteria-list" class="gv-list"></div>
+      <div class="gv-final-bar">
+        <span class="gv-final-label">Nota Final</span>
+        <span id="gv-final-score" class="gv-final-score">—</span>
       </div>
     </div>
   </section>
@@ -773,10 +786,12 @@
         el.style.fontSize = (baseSize * (config.numberSize || 1.0)) + 'px';
         el.textContent = content;
       } else {
-        const isVideo = /\.(webm|mp4)$/i.test(content);
-        const media = document.createElement(isVideo ? 'video' : 'img');
-        media.src = content;
+        const isBuiltInWebm = /^recursos\/.+\.webm$/i.test(content);
+        const resolvedSrc = isBuiltInWebm ? content.replace(/\.webm$/i, '.webp') : content;
+        const isVideo = !isBuiltInWebm && /\.(webm|mp4)$/i.test(content);
         const finalSize = 48 * (config.resourceSize || 1.0);
+        const media = document.createElement(isVideo ? 'video' : 'img');
+        media.src = resolvedSrc;
         media.style.width = finalSize + 'px';
         media.style.height = finalSize + 'px';
         if (isVideo) {
@@ -784,6 +799,21 @@
           media.loop = true;
           media.muted = true;
           media.playsInline = true;
+        } else {
+          media.decoding = 'async';
+          if (isBuiltInWebm) {
+            media.onerror = () => {
+              const vid = document.createElement('video');
+              vid.src = content;
+              vid.style.width = finalSize + 'px';
+              vid.style.height = finalSize + 'px';
+              vid.autoplay = true;
+              vid.loop = true;
+              vid.muted = true;
+              vid.playsInline = true;
+              media.replaceWith(vid);
+            };
+          }
         }
         el.appendChild(media);
       }
@@ -817,24 +847,25 @@
         if (timeLeft <= 0) return clearInterval(confInterval);
         if (typeof confetti === 'function') {
           confetti({
-            particleCount: 50 * (timeLeft / durationMs),
+            particleCount: Math.max(12, Math.round(32 * (timeLeft / durationMs))),
             spread: 360,
             startVelocity: 30,
             origin: { x: Math.random(), y: Math.random() - 0.2 }
           });
         }
-      }, 250);
+      }, 380);
 
       const validRes = Array.isArray(config.resources) ? config.resources.filter(r => r && r.trim() !== '') : [];
       const itemInterval = setInterval(() => {
         if (Date.now() > animationEnd) return clearInterval(itemInterval);
+        if (document.querySelectorAll('.falling-element').length >= 12) return;
         if (validRes.length > 0 && Math.random() > 0.4) {
           const src = validRes[Math.floor(Math.random() * validRes.length)];
           createRemoteFallingItem('media', src, config);
         } else {
           createRemoteFallingItem('text', '20', config);
         }
-      }, 250);
+      }, 340);
     }
 
     function renderGroupStage(gv) {
@@ -844,7 +875,7 @@
 
       const metaEl = document.getElementById('gv-meta');
       const titleEl = document.getElementById('gv-group-title');
-      const evalTagEl = document.getElementById('gv-eval-tag');
+      const evalTitleEl = document.getElementById('gv-eval-title');
       const membersCountEl = document.getElementById('gv-members-count');
       const membersEl = document.getElementById('gv-members');
       const critEl = document.getElementById('gv-criteria-list');
@@ -852,7 +883,7 @@
 
       if (metaEl) metaEl.textContent = gv.courseName || '';
       if (titleEl) titleEl.textContent = `Grupo ${gv.group}`;
-      if (evalTagEl) evalTagEl.textContent = gv.evalName ? `Evaluación: ${gv.evalName}` : '';
+      if (evalTitleEl) evalTitleEl.textContent = gv.evalName ? `Evaluación ${gv.evalName}` : 'Evaluación';
 
       const members = Array.isArray(gv.members) ? gv.members : [];
       if (membersCountEl) membersCountEl.textContent = `${members.length} ${members.length === 1 ? 'integrante' : 'integrantes'}`;
@@ -862,7 +893,7 @@
         if (!members.length) {
           const empty = document.createElement('div');
           empty.className = 'gv-member-row';
-          empty.style.opacity = '0.6';
+          empty.style.opacity = '0.5';
           empty.textContent = 'Sin integrantes asignados a este grupo.';
           membersEl.appendChild(empty);
         } else {
@@ -874,12 +905,12 @@
             row.appendChild(nameSpan);
             if (m.absent) {
               const tag = document.createElement('span');
-              tag.className = 'gv-tag absent';
+              tag.className = 'gv-member-note absent';
               tag.textContent = 'Ausente';
               row.appendChild(tag);
             } else if (m.delegate) {
               const tag = document.createElement('span');
-              tag.className = 'gv-tag delegate';
+              tag.className = 'gv-member-note';
               tag.textContent = 'Delegado';
               row.appendChild(tag);
             }
