@@ -3268,3 +3268,12 @@
     cursor: not-allowed;
     background: rgba(128, 128, 128, 0.08) !important;
   }
+
+  body.celebration-active #sidebar,
+  body.celebration-active .card,
+  body.celebration-active .modal,
+  body.celebration-active #floating-btns,
+  body.celebration-active #presentation-timer-panel {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }

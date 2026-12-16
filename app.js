@@ -2297,6 +2297,7 @@ const presentationTimer = {
 
 const TIMER_AUDIO_PREFS_KEY = 'egeorge_timer_audio_prefs';
 const TIMER_CAST_CODE_KEY = 'egeorge_timer_cast_code';
+const TIMER_NTFY_SIG_PREFIX = 'egeorge_notas_sig_';
 const TIMER_MQTT_PREFIX = 'egeorge/notas/timer/';
 const TIMER_MQTT_BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
@@ -2311,10 +2312,25 @@ const TIMER_RTC_CONFIG = {
 };
 
 let timerCastPool = null;
+let timerNtfyEs = null;
+let timerNtfyReady = false;
 const timerPeers = new Map();
 const timerSeenSignals = new Set();
 let timerP2pPingInterval = null;
 let timerConnectTimeout = null;
+let _activeCelebrations = 0;
+
+function publishTimerSignal(code, obj) {
+  if (!code || !obj) return;
+  const body = JSON.stringify(obj);
+  if (timerCastPool && timerCastPool.getReadyCount() > 0) {
+    timerCastPool.publish(TIMER_MQTT_PREFIX + code + '/signal', body, false);
+  }
+  fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
+    method: 'POST',
+    body
+  }).catch(() => {});
+}
 
 function createTimerMqttPool({ clientPrefix, topics, onMessage, onStatusChange }) {
   const enc = new TextEncoder();
@@ -2682,7 +2698,7 @@ function refreshCastStatusUI() {
     return;
   }
   const mqttReady = timerCastPool ? timerCastPool.getReadyCount() : 0;
-  if (mqttReady > 0) {
+  if (mqttReady > 0 || timerNtfyReady) {
     if (timerConnectTimeout) {
       clearTimeout(timerConnectTimeout);
       timerConnectTimeout = null;
@@ -2919,7 +2935,7 @@ function broadcastTimerState(opts = {}) {
     }
   });
 
-  // Fallback a MQTT solo si no hay canal P2P abierto (o si alguno está en negociación)
+  // Fallback a señalización/MQTT solo si no hay canal P2P abierto (o si alguno está en negociación)
   if (openP2P > 0 && !hasConnectingPeer) {
     if (presentationTimer.castMqttDebounceTimer) {
       clearTimeout(presentationTimer.castMqttDebounceTimer);
@@ -2928,11 +2944,21 @@ function broadcastTimerState(opts = {}) {
     return;
   }
 
-  const stateTopic = TIMER_MQTT_PREFIX + presentationTimer.castCode + '/state';
-  const sendMqtt = () => {
-    if (!presentationTimer.casting || !timerCastPool) return;
-    if (getOpenP2PCount() > 0 && timerPeers.size === getOpenP2PCount()) return;
-    timerCastPool.publish(stateTopic, buildTimerCastPayload(), true);
+  const code = presentationTimer.castCode;
+  const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
+  const sendFallbackState = rawPayload => {
+    if (!presentationTimer.casting) return;
+    const allOpen = getOpenP2PCount() > 0 && timerPeers.size === getOpenP2PCount();
+    if (allOpen) return;
+    const mqttReady = timerCastPool ? timerCastPool.getReadyCount() : 0;
+    if (mqttReady > 0) {
+      timerCastPool.publish(stateTopic, rawPayload, true);
+    } else if (timerNtfyReady) {
+      fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
+        method: 'POST',
+        body: rawPayload
+      }).catch(() => {});
+    }
   };
 
   if (presentationTimer.castMqttDebounceTimer) {
@@ -2943,10 +2969,10 @@ function broadcastTimerState(opts = {}) {
   if (opts && opts.debounce) {
     presentationTimer.castMqttDebounceTimer = setTimeout(() => {
       presentationTimer.castMqttDebounceTimer = null;
-      sendMqtt();
+      sendFallbackState(buildTimerCastPayload());
     }, 180);
-  } else if (timerCastPool) {
-    timerCastPool.publish(stateTopic, payload, true);
+  } else {
+    sendFallbackState(payload);
   }
 }
 
@@ -2961,18 +2987,25 @@ async function handleTimerHostSignal(msg) {
     }
   }
 
-  const signalTopic = TIMER_MQTT_PREFIX + presentationTimer.castCode + '/signal';
-  const stateTopic = TIMER_MQTT_PREFIX + presentationTimer.castCode + '/state';
+  const code = presentationTimer.castCode;
+  const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
 
   if (msg.type === 'hello' && msg.viewerId) {
-    if (timerCastPool) {
-      timerCastPool.publish(stateTopic, buildTimerCastPayload(), true);
+    const initialStateStr = buildTimerCastPayload();
+    if (timerCastPool && timerCastPool.getReadyCount() > 0) {
+      timerCastPool.publish(stateTopic, initialStateStr, true);
+    } else {
+      fetch('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code, {
+        method: 'POST',
+        body: initialStateStr
+      }).catch(() => {});
     }
     if (typeof RTCPeerConnection === 'undefined') return;
 
     const prev = timerPeers.get(msg.viewerId);
-    if (prev && prev.pc) {
-      try { prev.pc.close(); } catch (_) {}
+    if (prev) {
+      if (prev.disconnectTimer) clearTimeout(prev.disconnectTimer);
+      if (prev.pc) { try { prev.pc.close(); } catch (_) {} }
     }
 
     let pc;
@@ -2982,10 +3015,14 @@ async function handleTimerHostSignal(msg) {
       return;
     }
     const dc = pc.createDataChannel('timer', { ordered: true });
-    const peerObj = { pc, dc, state: 'connecting' };
+    const peerObj = { pc, dc, state: 'connecting', disconnectTimer: null };
     timerPeers.set(msg.viewerId, peerObj);
 
     const cleanupPeer = () => {
+      if (peerObj.disconnectTimer) {
+        clearTimeout(peerObj.disconnectTimer);
+        peerObj.disconnectTimer = null;
+      }
       if (timerPeers.get(msg.viewerId) === peerObj) {
         timerPeers.delete(msg.viewerId);
       }
@@ -2994,6 +3031,10 @@ async function handleTimerHostSignal(msg) {
     };
 
     dc.onopen = () => {
+      if (peerObj.disconnectTimer) {
+        clearTimeout(peerObj.disconnectTimer);
+        peerObj.disconnectTimer = null;
+      }
       peerObj.state = 'open';
       try { dc.send(buildTimerCastPayload()); } catch (_) {}
       refreshCastStatusUI();
@@ -3002,7 +3043,19 @@ async function handleTimerHostSignal(msg) {
     dc.onerror = cleanupPeer;
     pc.oniceconnectionstatechange = () => {
       const s = pc.iceConnectionState;
-      if (s === 'failed' || s === 'closed' || s === 'disconnected') cleanupPeer();
+      if (s === 'connected' || s === 'completed') {
+        if (peerObj.disconnectTimer) {
+          clearTimeout(peerObj.disconnectTimer);
+          peerObj.disconnectTimer = null;
+        }
+      } else if (s === 'failed' || s === 'closed') {
+        cleanupPeer();
+      } else if (s === 'disconnected' && !peerObj.disconnectTimer) {
+        peerObj.disconnectTimer = setTimeout(() => {
+          peerObj.disconnectTimer = null;
+          if (pc.iceConnectionState === 'disconnected') cleanupPeer();
+        }, 6000);
+      }
     };
 
     try {
@@ -3010,15 +3063,13 @@ async function handleTimerHostSignal(msg) {
       await pc.setLocalDescription(offer);
       await waitForIceGathering(pc, 1500);
       if (!presentationTimer.casting || timerPeers.get(msg.viewerId) !== peerObj || !pc.localDescription) return;
-      if (timerCastPool) {
-        timerCastPool.publish(signalTopic, JSON.stringify({
-          type: 'offer',
-          viewerId: msg.viewerId,
-          hostId: presentationTimer.castHostId,
-          sdp: pc.localDescription.sdp,
-          mid: 'o_' + Math.random().toString(36).slice(2, 10)
-        }), false);
-      }
+      publishTimerSignal(code, {
+        type: 'offer',
+        viewerId: msg.viewerId,
+        hostId: presentationTimer.castHostId,
+        sdp: pc.localDescription.sdp,
+        mid: 'o_' + Math.random().toString(36).slice(2, 10)
+      });
     } catch (_) {
       cleanupPeer();
     }
@@ -3046,7 +3097,13 @@ function stopTimerCastSession() {
     clearTimeout(timerConnectTimeout);
     timerConnectTimeout = null;
   }
+  if (timerNtfyEs) {
+    try { timerNtfyEs.close(); } catch (_) {}
+    timerNtfyEs = null;
+  }
+  timerNtfyReady = false;
   timerPeers.forEach(peer => {
+    if (peer.disconnectTimer) clearTimeout(peer.disconnectTimer);
     if (peer.pc) {
       try { peer.pc.close(); } catch (_) {}
     }
@@ -3066,10 +3123,29 @@ function startTimerCastSession() {
   const stateTopic = TIMER_MQTT_PREFIX + code + '/state';
   let announcedHost = false;
 
+  const announceHost = () => {
+    if (announcedHost || !presentationTimer.casting) return;
+    announcedHost = true;
+    const initStr = buildTimerCastPayload();
+    if (timerCastPool && timerCastPool.getReadyCount() > 0) {
+      timerCastPool.publish(stateTopic, initStr, true);
+    }
+    publishTimerSignal(code, {
+      type: 'host-ready',
+      hostId: presentationTimer.castHostId,
+      mid: 'hr_' + Math.random().toString(36).slice(2, 10)
+    });
+  };
+
   updateCastStatusUI('sending', 'Conectando...');
   timerConnectTimeout = setTimeout(() => {
     timerConnectTimeout = null;
-    if (presentationTimer.casting && getOpenP2PCount() === 0 && (!timerCastPool || timerCastPool.getReadyCount() === 0)) {
+    if (
+      presentationTimer.casting &&
+      getOpenP2PCount() === 0 &&
+      !timerNtfyReady &&
+      (!timerCastPool || timerCastPool.getReadyCount() === 0)
+    ) {
       updateCastStatusUI('error', 'Sin conexión');
     }
   }, 8500);
@@ -3084,18 +3160,33 @@ function startTimerCastSession() {
       } catch (_) {}
     },
     onStatusChange: readyCount => {
-      if (readyCount > 0 && !announcedHost && presentationTimer.casting && timerCastPool) {
-        announcedHost = true;
-        timerCastPool.publish(stateTopic, buildTimerCastPayload(), true);
-        timerCastPool.publish(signalTopic, JSON.stringify({
-          type: 'host-ready',
-          hostId: presentationTimer.castHostId,
-          mid: 'hr_' + Math.random().toString(36).slice(2, 10)
-        }), false);
-      }
+      if (readyCount > 0) announceHost();
       refreshCastStatusUI();
     }
   });
+
+  try {
+    timerNtfyEs = new EventSource('https://ntfy.sh/' + TIMER_NTFY_SIG_PREFIX + code + '/sse');
+    timerNtfyEs.onopen = () => {
+      if (!presentationTimer.casting) return;
+      timerNtfyReady = true;
+      announceHost();
+      refreshCastStatusUI();
+    };
+    timerNtfyEs.onmessage = ev => {
+      if (!ev || !ev.data || !presentationTimer.casting) return;
+      try {
+        const outer = JSON.parse(ev.data);
+        if (outer && outer.event && outer.event !== 'message') return;
+        const inner = (outer && typeof outer.message === 'string') ? JSON.parse(outer.message) : outer;
+        handleTimerHostSignal(inner);
+      } catch (_) {}
+    };
+    timerNtfyEs.onerror = () => {
+      timerNtfyReady = false;
+      refreshCastStatusUI();
+    };
+  } catch (_) {}
 
   timerP2pPingInterval = setInterval(() => {
     timerPeers.forEach(peer => {
@@ -4686,12 +4777,22 @@ function triggerPerfectScoreAnimation(config) {
   const durationMs = (config.duration || 5) * 1000;
   const animationEnd = Date.now() + durationMs;
 
+  _activeCelebrations += 1;
+  document.body.classList.add('celebration-active');
+
   const backdrop = document.createElement('div');
   backdrop.style.cssText = `position:fixed; inset:0; z-index:99998; pointer-events:none; background:${config.bgColor || '#000'}; opacity:0; transition:opacity 0.5s;`;
   document.body.appendChild(backdrop);
   backdrop.getBoundingClientRect();
   backdrop.style.opacity = (config.bgOpacity ?? 50) / 100;
-  setTimeout(() => { backdrop.style.opacity = '0'; setTimeout(()=>backdrop.remove(), 500); }, durationMs);
+  setTimeout(() => {
+    backdrop.style.opacity = '0';
+    setTimeout(() => {
+      backdrop.remove();
+      _activeCelebrations = Math.max(0, _activeCelebrations - 1);
+      if (_activeCelebrations === 0) document.body.classList.remove('celebration-active');
+    }, 500);
+  }, durationMs);
 
   if (config.audioPath) {
     const audio = new Audio(config.audioPath);
@@ -4702,17 +4803,17 @@ function triggerPerfectScoreAnimation(config) {
     const timeLeft = animationEnd - Date.now();
     if (timeLeft <= 0) return clearInterval(interval);
     confetti({
-      particleCount: Math.max(12, Math.round(32 * (timeLeft / durationMs))),
+      particleCount: Math.max(10, Math.round(22 * (timeLeft / durationMs))),
       spread: 360,
       startVelocity: 30,
       origin: { x: Math.random(), y: Math.random() - 0.2 }
     });
-  }, 380);
+  }, 420);
 
   const validRes = config.resources.filter(r => r && r.trim() !== '');
   const numberInterval = setInterval(function() {
     if (Date.now() > animationEnd) return clearInterval(numberInterval);
-    if (document.querySelectorAll('.falling-element').length >= 12) return;
+    if (document.querySelectorAll('.falling-element').length >= 8) return;
 
     if(validRes.length > 0 && Math.random() > 0.4) {
       const src = validRes[Math.floor(Math.random() * validRes.length)];
@@ -4720,7 +4821,7 @@ function triggerPerfectScoreAnimation(config) {
     } else {
       createFallingItem('text', '20', config);
     }
-  }, 340);
+  }, 420);
 }
 
 function createFallingItem(type, content, config) {
