@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link rel="stylesheet" href="styles.css?v=20261216d">
+<link rel="stylesheet" href="styles.css?v=20261216e">
 <style id="dynamic-theme-style">* { box-sizing: border-box; margin: 0; padding: 0; }
   
   :root {
@@ -252,7 +252,6 @@
     padding: 12px 16px; border-top: 1px solid rgba(0, 0, 0, 0.05);
     background: rgba(255, 255, 255, 0.35); display: flex; gap: 8px; align-items: center;
   }
-  #criteria-group-select { border: none; border-right: 1px solid rgba(0, 0, 0, 0.08); padding: 4px 8px; font-size: 14px; font-weight: 800; background: transparent; cursor: pointer; outline: none; color: #0f172a; min-width: 50px; }
 
   .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.2); backdrop-filter: blur(8px); z-index: 500; align-items: center; justify-content: center; }
   #modal-overlay { z-index: 600; }
@@ -435,8 +434,7 @@
     body.theme-is-dark.bg-light-mode .card-header-badge,
     body.theme-is-dark.bg-light-mode #col-n-label,
     body.theme-is-dark.bg-light-mode .td-name,
-    body.theme-is-dark.bg-light-mode .td-criteria-name,
-    body.theme-is-dark.bg-light-mode #criteria-group-select {
+    body.theme-is-dark.bg-light-mode .td-criteria-name {
       color: #0f172a !important;
     }
     body.theme-is-dark.bg-light-mode .td-group span {
@@ -474,8 +472,7 @@
     body.theme-is-light.bg-dark-mode .card-header-badge,
     body.theme-is-light.bg-dark-mode #col-n-label,
     body.theme-is-light.bg-dark-mode .td-name,
-    body.theme-is-light.bg-dark-mode .td-criteria-name,
-    body.theme-is-light.bg-dark-mode #criteria-group-select {
+    body.theme-is-light.bg-dark-mode .td-criteria-name {
       color: #ffffff !important;
     }
     body.theme-is-light.bg-dark-mode .td-group span {
@@ -835,9 +832,7 @@
       <div class="card" id="criteria-card">
         <div class="card-header" style="display: flex; align-items: center; justify-content: space-between; padding-right: 12px;">
           <div style="display: flex; align-items: center;">
-            <div class="card-header-badge">
-              <select id="criteria-group-select" onchange="onCriteriaGroupChange()" title="Grupo a calificar" style="opacity: 0.6; cursor: not-allowed;" disabled=""><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="13">13</option><option value="14">14</option><option value="15">15</option></select>
-            </div>
+            <div class="card-header-badge" id="criteria-group-badge" title="Selecciona un grupo">—</div>
             <div class="card-header-title" style="padding-left: 10px;">Criterios</div>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -2347,5 +2342,5 @@ function doPost(e) {
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="themes.js?v=20261214"></script>
-<script src="app.js?v=20261216f"></script>
+<script src="app.js?v=20261216g"></script>
 </body></html>

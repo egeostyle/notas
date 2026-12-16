@@ -547,7 +547,6 @@
   .criteria-footer input { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; font-size: 13px; flex: 1; min-width: 0; outline: none; }
   .criteria-footer input:focus { border-color: #888; }
   .criteria-footer .btn-add { flex-shrink: 0; white-space: nowrap; }
-  #criteria-group-select { border: none; border-right: 1px solid gray; padding: 4px 8px; font-size: 14px; font-weight: 700; background: #000; cursor: pointer; outline: none; min-width: 50px; color: white; }
 
     /* ── ALINEACIÓN PRECISA Y UNIFORME DE INPUTS Y BOTONES ── */
   #config-modal-box input,
@@ -3274,6 +3273,26 @@
     opacity: 0.42;
     cursor: not-allowed;
     background: rgba(128, 128, 128, 0.08) !important;
+  }
+
+  .btn-copy-criteria.locked-all-tab {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .btn-copy-criteria.locked-all-tab:hover,
+  .btn-copy-criteria.locked-all-tab:active {
+    background: rgba(255,255,255,0.12);
+    transform: none;
+    box-shadow: none;
+  }
+
+  .criteria-locked-all tfoot,
+  .criteria-locked-all #final-note-badge {
+    opacity: 0.42;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 
   body.celebration-active #sidebar,

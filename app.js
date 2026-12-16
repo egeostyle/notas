@@ -1780,10 +1780,10 @@ document.getElementById('comment-modal-overlay').addEventListener('click',e=>{if
 
 // ── GROUP NOTES (APUNTES DE GRUPO — COMPARTIDOS EN TODAS LAS EVALUACIONES) ───
 function getActiveGroupNotesContext() {
-  if (!state.activeCourse) return null;
+  if (!state.activeCourse || state.activeGroup === 'all') return null;
   const d = ensureData(state.activeCourse.subId);
   if (!d.groupNotes || typeof d.groupNotes !== 'object') d.groupNotes = {};
-  const grp = String(state.criteriaGroup || document.getElementById('criteria-group-select')?.value || '1');
+  const grp = String(state.activeGroup);
   if (!Array.isArray(d.groupNotes[grp])) d.groupNotes[grp] = [];
   return { d, grp, notes: d.groupNotes[grp] };
 }
@@ -1792,15 +1792,25 @@ function updateGroupNotesBadge() {
   const badge = document.getElementById('group-notes-badge');
   const btn = document.getElementById('btn-group-notes');
   if (!badge || !btn) return;
+  const isAllTab = state.activeGroup === 'all';
   const ctx = getActiveGroupNotesContext();
-  const count = ctx ? ctx.notes.length : 0;
+  if (isAllTab || !ctx) {
+    badge.style.display = 'none';
+    btn.disabled = true;
+    btn.classList.add('locked-all-tab');
+    btn.title = isAllTab ? 'Selecciona un grupo para ver o agregar apuntes' : 'Apuntes del grupo';
+    return;
+  }
+  btn.disabled = false;
+  btn.classList.remove('locked-all-tab');
+  const count = ctx.notes.length;
   if (count > 0) {
     badge.textContent = count > 99 ? '99+' : String(count);
     badge.style.display = 'inline-flex';
     btn.title = `Apuntes del Grupo ${ctx.grp} (${count})`;
   } else {
     badge.style.display = 'none';
-    btn.title = ctx ? `Apuntes del Grupo ${ctx.grp}` : 'Apuntes del grupo';
+    btn.title = `Apuntes del Grupo ${ctx.grp}`;
   }
 }
 
@@ -1987,6 +1997,7 @@ function toggleGroupNoteComposer(show, clearDraft = false) {
 }
 
 function openGroupNotesModal() {
+  if (state.activeGroup === 'all') return;
   const ctx = getActiveGroupNotesContext();
   if (!ctx) {
     showToast('Selecciona un curso primero.', 'warning');
@@ -3354,42 +3365,19 @@ function renderGroupSelects(){
   // FORZAR a que la opción seleccionada sea siempre "-"
   sel.value = '';
 
-  const csel=document.getElementById('criteria-group-select');
-  const cprev=csel.value||state.criteriaGroup; csel.innerHTML='';
-  
-  if(!groups.length){
-    const o=document.createElement('option');
-    o.value='1';
-    o.textContent='—';
-    csel.appendChild(o);
-  } else {
-    groups.forEach(g=>{
-      const o=document.createElement('option');
-      o.value=g;
-      o.textContent=g;
-      csel.appendChild(o);
-    });
-  }
-
-  // LÓGICA DE BLOQUEO SEGÚN PESTAÑA
+  const cbadge = document.getElementById('criteria-group-badge');
   if (state.activeGroup !== 'all') {
     state.criteriaGroup = state.activeGroup;
-    csel.disabled = true;
-    csel.style.opacity = '0.6';
-    csel.style.cursor = 'not-allowed';
+    if (cbadge) {
+      cbadge.textContent = state.activeGroup;
+      cbadge.title = 'Grupo ' + state.activeGroup;
+    }
   } else {
-    csel.disabled = false;
-    csel.style.opacity = '1';
-    csel.style.cursor = 'pointer';
+    if (cbadge) {
+      cbadge.textContent = '—';
+      cbadge.title = 'Selecciona un grupo';
+    }
   }
-
-  csel.value=state.criteriaGroup; 
-  if(!csel.value&&groups.length)csel.value=groups[0];
-  state.criteriaGroup=csel.value;
-}    
-function onCriteriaGroupChange(){
-  state.criteriaGroup = document.getElementById('criteria-group-select').value;
-  renderCriteriaTable(); // Refresca las notas del grupo seleccionado de inmediato
 }
 
 // ── EDIT MODE ─────────────────────────────────────────────────────────────────
@@ -3688,8 +3676,8 @@ async function copyAttendeesToClipboard() {
 }
 
 async function copyCriteriaToClipboard() {
-  if (!state.activeCourse) {
-    showToast('Selecciona un curso primero.', 'warning');
+  if (!state.activeCourse || state.activeGroup === 'all') {
+    if (!state.activeCourse) showToast('Selecciona un curso primero.', 'warning');
     return;
   }
   const subId = state.activeCourse.subId;
@@ -3699,7 +3687,7 @@ async function copyCriteriaToClipboard() {
     return;
   }
   const ev = d.evals[d.activeEvalIdx];
-  const grp = state.criteriaGroup || '1';
+  const grp = String(state.activeGroup);
   const scores = (ev.groupScores && ev.groupScores[grp]) ? ev.groupScores[grp] : {};
 
   if (!ev.criteria || !ev.criteria.length) {
@@ -3764,14 +3752,45 @@ async function copyCriteriaToClipboard() {
   }
 }
 
-function renderCriteriaTable(){
-  // Actualizamos el grupo activo del selector antes de renderizar
-  const selGroup = document.getElementById('criteria-group-select').value;
-  if(selGroup) state.criteriaGroup = selGroup;
+let _maxScoreToastAt = 0;
 
+function syncCriteriaMaxAttrs(tbody, ev, grp) {
+  const scores = ev.groupScores[grp] || {};
+  let total = 0;
+  ev.criteria.forEach((_, i) => {
+    const val = scores[i];
+    if (val !== null && val !== undefined && val !== '' && !isNaN(Number(val))) {
+      total += Number(val);
+    }
+  });
+  tbody.querySelectorAll('.criteria-score-input').forEach(inp => {
+    const idx = Number(inp.dataset.idx);
+    const cur = scores[idx];
+    const curNum = (cur !== null && cur !== undefined && cur !== '' && !isNaN(Number(cur))) ? Number(cur) : 0;
+    const otherSum = total - curNum;
+    inp.max = String(Math.max(0, Math.round((20 - otherSum) * 100) / 100));
+  });
+}
+
+function renderCriteriaTable(){
   const isAllTab = state.activeGroup === 'all';
+  if (!isAllTab) state.criteriaGroup = state.activeGroup;
+
   const criteriaCard = document.getElementById('criteria-card');
   if (criteriaCard) criteriaCard.classList.toggle('criteria-locked-all', isAllTab);
+
+  const cbadge = document.getElementById('criteria-group-badge');
+  if (cbadge) {
+    cbadge.textContent = isAllTab ? '—' : state.activeGroup;
+    cbadge.title = isAllTab ? 'Selecciona un grupo' : ('Grupo ' + state.activeGroup);
+  }
+
+  const copyBtn = document.getElementById('btn-copy-criteria');
+  if (copyBtn) {
+    copyBtn.disabled = isAllTab;
+    copyBtn.classList.toggle('locked-all-tab', isAllTab);
+    copyBtn.title = isAllTab ? 'Selecciona un grupo para copiar criterios y nota final' : 'Copiar criterios y nota final';
+  }
 
   const subId=state.activeCourse.subId;
   const d=ensureData(subId);
@@ -3816,6 +3835,8 @@ function renderCriteriaTable(){
     return;
   }
 
+  syncCriteriaMaxAttrs(tbody, ev, grp);
+
   tbody.querySelectorAll('.criteria-score-input').forEach(inp=>{
     inp.addEventListener('focus',()=>{
       const idx=Number(inp.dataset.idx);
@@ -3826,7 +3847,28 @@ function renderCriteriaTable(){
     inp.addEventListener('input',()=>{
       if (state.activeGroup === 'all') return;
       const idx=Number(inp.dataset.idx);
-      const v=inp.value===''?null:Math.max(0,Number(inp.value));
+      let v=inp.value===''?null:Math.max(0,Number(inp.value));
+      if (v!==null && isNaN(v)) v=null;
+      if (v!==null) {
+        let otherSum = 0;
+        ev.criteria.forEach((_, k) => {
+          if (k === idx) return;
+          const kv = ev.groupScores[grp]?.[k];
+          if (kv !== null && kv !== undefined && kv !== '' && !isNaN(Number(kv))) {
+            otherSum += Number(kv);
+          }
+        });
+        const maxAllowed = Math.max(0, Math.round((20 - otherSum) * 100) / 100);
+        if (v > maxAllowed) {
+          v = maxAllowed;
+          inp.value = String(v);
+          const now = Date.now();
+          if (now - _maxScoreToastAt > 1800) {
+            _maxScoreToastAt = now;
+            showToast('La suma máxima de los criterios es 20.', 'warning', 2200);
+          }
+        }
+      }
       if(!inp._undoPushed){
         const prev=(inp._undoPrevVal!==undefined)?inp._undoPrevVal:(ev.groupScores[grp]?.[idx]??null);
         if(prev!==v && typeof pushGradingUndo==='function'){
@@ -3845,6 +3887,7 @@ function renderCriteriaTable(){
       }
       // Guarda el puntaje en el grupo activo correcto
       ev.groupScores[grp][idx]=v;
+      syncCriteriaMaxAttrs(tbody, ev, grp);
       markUnsavedChanges();
       updateFinalNote(ev,grp);
       applyGroupNote(d,ev,grp);
@@ -5323,8 +5366,7 @@ function applyAutomaticContrast(customBg, currentThemeKey) {
     body.theme-is-dark.bg-light-mode .card-header-badge,
     body.theme-is-dark.bg-light-mode #col-n-label,
     body.theme-is-dark.bg-light-mode .td-name,
-    body.theme-is-dark.bg-light-mode .td-criteria-name,
-    body.theme-is-dark.bg-light-mode #criteria-group-select {
+    body.theme-is-dark.bg-light-mode .td-criteria-name {
       color: #0f172a !important;
     }
     body.theme-is-dark.bg-light-mode .td-group span {
@@ -5362,8 +5404,7 @@ function applyAutomaticContrast(customBg, currentThemeKey) {
     body.theme-is-light.bg-dark-mode .card-header-badge,
     body.theme-is-light.bg-dark-mode #col-n-label,
     body.theme-is-light.bg-dark-mode .td-name,
-    body.theme-is-light.bg-dark-mode .td-criteria-name,
-    body.theme-is-light.bg-dark-mode #criteria-group-select {
+    body.theme-is-light.bg-dark-mode .td-criteria-name {
       color: #ffffff !important;
     }
     body.theme-is-light.bg-dark-mode .td-group span {
